@@ -88,6 +88,10 @@ func TestCallback_AppCallBatchAuthorizesOnceAndPreservesResults(t *testing.T) {
 	if response.Results[0].Error != nil || response.Results[1].Error != nil {
 		t.Fatalf("unexpected child error: %#v", response.Results)
 	}
+	var started, completed int
+	if err := s.store.db.QueryRow("SELECT count(*) FILTER(WHERE type='app.call.started'),count(*) FILTER(WHERE type='app.call.completed') FROM project_activity WHERE project_id='proj-1'").Scan(&started, &completed); err != nil || started != 2 || completed != 2 {
+		t.Fatalf("batch activity: started=%d completed=%d err=%v", started, completed, err)
+	}
 	if calls.Load() != 2 {
 		t.Fatalf("target calls=%d, want 2", calls.Load())
 	}

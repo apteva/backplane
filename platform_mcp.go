@@ -179,6 +179,7 @@ func (s *Server) handlePlatformMCP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "platform gateway unavailable: "+err.Error(), http.StatusBadGateway)
 		return
 	}
+	s.gatewayActivity(projectID, agent, body, response)
 	response, err = s.augmentPlatformInstallWait(installWait, response)
 	if err != nil {
 		http.Error(w, "install notification response unavailable", 503)

@@ -716,6 +716,26 @@ func (s *Store) migrate() error {
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		);
 
+		CREATE TABLE IF NOT EXISTS project_activity_snapshots (
+ project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+ install_id INTEGER NOT NULL REFERENCES app_installs(id) ON DELETE CASCADE,
+ revision INTEGER NOT NULL, updated_at TEXT NOT NULL, snapshot TEXT NOT NULL,
+ PRIMARY KEY(project_id,install_id)
+ );
+ CREATE TABLE IF NOT EXISTS project_activity (
+			seq INTEGER PRIMARY KEY AUTOINCREMENT,
+			id TEXT NOT NULL UNIQUE,
+			project_id TEXT NOT NULL,
+			agent_id INTEGER NOT NULL,
+			peer_id INTEGER NOT NULL,
+			thread_id TEXT NOT NULL DEFAULT '',
+			type TEXT NOT NULL,
+			time TEXT NOT NULL,
+			data TEXT NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS idx_activity_project ON project_activity(project_id,seq);
+		CREATE INDEX IF NOT EXISTS idx_activity_time ON project_activity(time);
+
 		CREATE TABLE IF NOT EXISTS telemetry (
 			id TEXT PRIMARY KEY,
 			agent_id INTEGER NOT NULL,

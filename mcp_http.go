@@ -344,7 +344,9 @@ func (s *Server) handleMCPPost(w http.ResponseWriter, r *http.Request, app *AppT
 			}
 			var execResult *ExecuteResult
 			if err == nil {
+				finishActivity := s.integrationActivity(r, conn, 0, tool.Name, environmentID)
 				execResult, err = s.executeConnectionToolWithRefresh(persistTargetID, ctx.App, tool, ctx.Credentials, ctx.Input, environmentID, persist)
+				finishActivity(err == nil && execResult != nil && execResult.Success)
 			}
 			if err == nil && execResult != nil && execResult.Success {
 				if caller, callerErr := s.blobCallerFromRequest(r); callerErr == nil {

@@ -26,6 +26,7 @@ type telemetryPrincipal struct {
 	installID, userID                   int64
 	project                             string
 	observer, content, runtimes, agents bool
+	fleet                               bool
 	ownedRuntimes                       bool
 	legacy                              bool // compatibility scope for the original live-only clients
 }
@@ -45,6 +46,7 @@ func (s *Server) telemetryServerID() string {
 }
 func (s *Server) telemetryPrincipal(w http.ResponseWriter, r *http.Request, installID int64, legacy ...bool) (telemetryPrincipal, bool) {
 	p := telemetryPrincipal{installID: installID, userID: getUserID(r), project: r.URL.Query().Get("project_id"), observer: installID == 0, content: installID == 0, runtimes: installID == 0, agents: installID == 0}
+	p.fleet = installID == 0 && p.project == "" && r.URL.Query().Get("all") == "1"
 	p.legacy = len(legacy) > 0 && legacy[0]
 	if installID != 0 {
 		var project, status string
@@ -107,6 +109,9 @@ func (s *Server) canObserveRuntime(p telemetryPrincipal, rt *Environment) bool {
 }
 func (s *Server) telemetryAgents(p telemetryPrincipal, q sdk.TelemetryQuery) (map[int64]telemetryAgent, error) {
 	out := map[int64]telemetryAgent{}
+	if q.Activity {
+		return out, nil
+	}
 	if p.legacy {
 		// Preserve the original owned-agent scope without per-agent DB reads.
 		where := `user_id=? AND (?='' OR COALESCE(project_id,'')=?)`
@@ -187,7 +192,7 @@ func (s *Server) telemetryAgents(p telemetryPrincipal, q sdk.TelemetryQuery) (ma
 	return out, nil
 }
 func parseTelemetryQuery(v url.Values) (sdk.TelemetryQuery, error) {
-	q := sdk.TelemetryQuery{ProjectID: v.Get("project_id"), RuntimeID: v.Get("runtime_id"), ThreadID: v.Get("thread_id"), ThreadPrefix: v.Get("thread_prefix"), Cursor: v.Get("cursor"), Projection: v.Get("projection"), Limit: 200}
+	q := sdk.TelemetryQuery{Activity: v.Get("activity") == "true", ProjectID: v.Get("project_id"), RuntimeID: v.Get("runtime_id"), ThreadID: v.Get("thread_id"), ThreadPrefix: v.Get("thread_prefix"), Cursor: v.Get("cursor"), Projection: v.Get("projection"), Limit: 200}
 	if q.Projection == "" {
 		q.Projection = "metadata"
 	}
@@ -244,6 +249,9 @@ func telemetryFingerprint(q sdk.TelemetryQuery) string {
 	return hex.EncodeToString(sum[:16])
 }
 func (p telemetryPrincipal) telemetryAllowed(q sdk.TelemetryQuery) bool {
+	if q.Activity {
+		return p.observer && (p.project != "" || p.fleet) && !p.legacy && q.Projection == "metadata" && q.RuntimeID == "" && q.ThreadID == "" && q.ThreadPrefix == ""
+	}
 	return (p.observer || p.content) && (q.Projection != "content" || p.content)
 }
 
@@ -264,7 +272,10 @@ func (s *Server) queryTelemetryPage(r *http.Request, q sdk.TelemetryQuery, agent
 			return out, errTelemetryCursor
 		}
 	}
-	if len(agents) == 0 {
+	table := "telemetry"
+	if q.Activity {
+		table = "project_activity"
+	} else if len(agents) == 0 {
 		return out, nil
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
@@ -275,7 +286,7 @@ func (s *Server) queryTelemetryPage(r *http.Request, q sdk.TelemetryQuery, agent
 	}
 	defer tx.Rollback()
 	if q.Cursor == "" {
-		if e := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(rowid),0) FROM telemetry`).Scan(&cursor.Boundary); e != nil {
+		if e := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(rowid),0) FROM `+table).Scan(&cursor.Boundary); e != nil {
 			return out, e
 		}
 		cursor.Before = cursor.Boundary + 1
@@ -288,7 +299,7 @@ func (s *Server) queryTelemetryPage(r *http.Request, q sdk.TelemetryQuery, agent
 	where, args := telemetryHistoryFilter(ids, q)
 	where += ` AND rowid<=? AND rowid<?`
 	args = append(args, cursor.Boundary, cursor.Before, q.Limit+1)
-	rows, e := tx.QueryContext(ctx, `SELECT `+telemetryReadColumns+` FROM telemetry WHERE `+where+` ORDER BY rowid DESC LIMIT ?`, args...)
+	rows, e := tx.QueryContext(ctx, `SELECT `+telemetryReadColumns+` FROM `+table+` WHERE `+where+` ORDER BY rowid DESC LIMIT ?`, args...)
 	if e != nil {
 		return out, e
 	}
@@ -303,6 +314,9 @@ func (s *Server) queryTelemetryPage(r *http.Request, q sdk.TelemetryQuery, agent
 			raw, _ := json.Marshal(cursor)
 			out.NextCursor = base64.RawURLEncoding.EncodeToString(raw)
 			break
+		}
+		if q.Activity {
+			ev.activityProject = q.ProjectID
 		}
 		event := s.projectTelemetryEvent(ev, agents[ev.AgentID], q.Projection)
 		encoded, _ := json.Marshal(event)
@@ -325,6 +339,11 @@ func (s *Server) queryTelemetryPage(r *http.Request, q sdk.TelemetryQuery, agent
 // errors, labels, prompts and nested JSON are intentionally excluded.
 func (s *Server) projectTelemetryEvent(ev TelemetryEvent, a telemetryAgent, projection string) sdk.TelemetryStreamEvent {
 	out := sdk.TelemetryStreamEvent{ServerID: s.telemetryServerID(), ProjectID: a.project, RuntimeID: a.runtime, ID: ev.ID, AgentID: ev.AgentID, ThreadID: ev.ThreadID, Type: ev.Type, Time: ev.Time, Seq: ev.Seq}
+	if ev.activityProject != "" {
+		out.ProjectID = ev.activityProject
+		out.Data = ev.Data
+		return out
+	}
 	if projection == "content" {
 		out.Data = publicTelemetryEvent(ev).Data
 		if len(out.Data) > 256<<10 {
@@ -361,6 +380,11 @@ func (s *Server) projectTelemetryEvent(ev TelemetryEvent, a telemetryAgent, proj
 	}
 
 	if strings.HasPrefix(ev.Type, "tool.") {
+		if id, ok := raw["install_id"].(json.Number); ok {
+			if v, err := id.Int64(); err == nil && v > 0 {
+				safe["install_id"] = v
+			}
+		}
 		for _, key := range []string{"name", "tool", "tool_name"} {
 			if name, ok := raw[key].(string); ok && telemetryIdentifier(name) {
 				safe["tool_name"] = name
@@ -396,6 +420,14 @@ func telemetryIdentifier(v string) bool {
 	return true
 }
 func (s *Server) handleTelemetryRead(w http.ResponseWriter, r *http.Request, installID int64, suffix string) {
+	if suffix == "/activity/snapshots" {
+		s.handleActivitySnapshots(w, r, installID)
+		return
+	}
+	if suffix == "/activity" {
+		s.handleActivity(w, r, installID)
+		return
+	}
 	if r.Method != "GET" {
 		http.Error(w, "read-only telemetry: GET only", 405)
 		return
@@ -452,6 +484,10 @@ func (s *Server) handleTelemetryRead(w http.ResponseWriter, r *http.Request, ins
 			return
 		}
 		q.ProjectID = p.project
+		if q.Activity && p.fleet && (!stream || r.URL.Query().Get("backfill") == "true") {
+			http.Error(w, "activity history requires a project", 400)
+			return
+		}
 		if !p.telemetryAllowed(q) {
 			http.Error(w, "missing telemetry observation/content permission", 403)
 			return
@@ -556,7 +592,7 @@ func (s *Server) observedRuntime(rt *Environment) sdk.ObservedRuntime {
 
 // Inventory and topology are read-only resources on the existing telemetry API.
 func (s *Server) registerTelemetryReadRoutes(mux *http.ServeMux) {
-	for _, path := range []string{"/telemetry/catalogs/", "/telemetry/agents", "/telemetry/agents/", "/telemetry/runtimes", "/telemetry/runtimes/"} {
+	for _, path := range []string{"/telemetry/activity", "/telemetry/activity/snapshots", "/telemetry/catalogs/", "/telemetry/agents", "/telemetry/agents/", "/telemetry/runtimes", "/telemetry/runtimes/"} {
 		mux.HandleFunc(path, s.authMiddleware(func(w http.ResponseWriter, r *http.Request) {
 			s.handleTelemetryRead(w, r, 0, strings.TrimPrefix(r.URL.Path, "/telemetry"))
 		}))

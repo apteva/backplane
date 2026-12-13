@@ -16,7 +16,7 @@ const telemetryReadColumns = `rowid,id,agent_id,thread_id,type,time,data`
 // Historical reads share filtering and row decoding. Paging, projection and
 // authorization belong to their callers; raw internal readers never grant access.
 func telemetryHistoryFilter(agentIDs []int64, q sdk.TelemetryQuery) (string, []any) {
-	if len(agentIDs) == 0 {
+	if len(agentIDs) == 0 && !q.Activity {
 		return "0", nil
 	}
 	marks := make([]string, 0, len(agentIDs))
@@ -26,6 +26,14 @@ func telemetryHistoryFilter(agentIDs []int64, q sdk.TelemetryQuery) (string, []a
 		args = append(args, id)
 	}
 	where := `agent_id IN (` + strings.Join(marks, ",") + `)`
+	if q.Activity {
+		where = "project_id=?"
+		args = []any{q.ProjectID}
+		if q.AgentID > 0 {
+			where += " AND (agent_id=? OR peer_id=?)"
+			args = append(args, q.AgentID, q.AgentID)
+		}
+	}
 	if q.ThreadID != "" {
 		where += ` AND thread_id=?`
 		args = append(args, q.ThreadID)

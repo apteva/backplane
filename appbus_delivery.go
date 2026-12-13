@@ -116,6 +116,8 @@ func eventPatternMatches(pattern, eventName string) bool {
 }
 
 func (s *Server) deliverAppEvent(inst *InstalledApp, ev AppEvent) {
+	outcome := "delivery_failed"
+	defer func() { s.eventActivity(ev, outcome, inst.InstallID) }()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -151,5 +153,7 @@ func (s *Server) deliverAppEvent(inst *InstalledApp, ev AppEvent) {
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		log.Printf("[APPBUS] deliver event=%s source=%s subscriber=%s install=%d status=%d", ev.Topic, ev.App, inst.AppName, inst.InstallID, resp.StatusCode)
+	} else {
+		outcome = "delivered"
 	}
 }

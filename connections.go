@@ -3857,7 +3857,9 @@ func (s *Server) handleExecuteTool(w http.ResponseWriter, r *http.Request) {
 	}
 	var result *ExecuteResult
 	if err == nil {
+		finishActivity := s.integrationActivity(r, conn, 0, tool.Name, environmentID)
 		result, err = s.executeConnectionToolWithRefreshContext(r.Context(), persistTargetID, ctx.App, tool, ctx.Credentials, ctx.Input, environmentID)
+		finishActivity(err == nil && result != nil && result.Success)
 	}
 	if err != nil {
 		if isAdmissionFailure(err) {
