@@ -122,6 +122,9 @@ func (sup *LocalSupervisor) BuildFromSourceBinary(m *sdk.Manifest, progress func
 	}
 
 	versionRoot := filepath.Join(sup.cacheDir, m.Name, m.Version)
+	if err := sup.checkSpace(versionRoot, appBuildMinimum); err != nil {
+		return "", err
+	}
 	if err := os.MkdirAll(versionRoot, 0755); err != nil {
 		return "", err
 	}
@@ -161,6 +164,9 @@ func (sup *LocalSupervisor) BuildFromSourceBinary(m *sdk.Manifest, progress func
 	binPath = filepath.Join(dir, "bin")
 	if info, err := os.Stat(binPath); err == nil && info.Mode().IsRegular() {
 		return binPath, nil
+	}
+	if err := sup.checkSpace(stage, appBuildMinimum); err != nil {
+		return "", err
 	}
 	progress("Compiling…")
 	if err := goBuild(srcDir, entry, filepath.Join(stage, "bin"), gobuildDir, nil, progress); err != nil {
@@ -280,6 +286,9 @@ func (sup *LocalSupervisor) BuildFromLocalSource(installID int64, m *sdk.Manifes
 	// relative to the repo root (e.g. "mcp/social").
 	entry := "."
 	dir := filepath.Join(sup.cacheDir, "_local", m.Name, strconv.FormatInt(installID, 10))
+	if err := sup.checkSpace(dir, appBuildMinimum); err != nil {
+		return 0, "", err
+	}
 	binPath = filepath.Join(dir, "bin")
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return 0, "", err

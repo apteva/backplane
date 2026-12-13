@@ -17,16 +17,18 @@ var errDatabaseUnavailable = errors.New("database unavailable")
 
 type databaseOperationStats struct{ Count, Errors, Timeouts, DurationNS, MaxNS atomic.Uint64 }
 type databaseGuard struct {
-	ctx        context.Context
-	cancel     context.CancelFunc
-	timeout    time.Duration
-	operations [4]databaseOperationStats // query, row, exec, transaction
+	ctx           context.Context
+	cancel        context.CancelFunc
+	timeout       time.Duration
+	writer        chan struct{}
+	queuedWriters atomic.Int64
+	operations    [4]databaseOperationStats // query, row, exec, transaction
 }
 
 func (s *Store) guard() *databaseGuard {
 	s.databaseOnce.Do(func() {
 		ctx, cancel := context.WithCancel(context.Background())
-		s.databaseGuard = &databaseGuard{ctx: ctx, cancel: cancel, timeout: databaseMetadataTimeout}
+		s.databaseGuard = &databaseGuard{ctx: ctx, cancel: cancel, timeout: databaseMetadataTimeout, writer: make(chan struct{}, 1)}
 	})
 	return s.databaseGuard
 }
@@ -111,6 +113,24 @@ func (s *Store) dbQueryContext(parent context.Context, query string, args ...any
 	}
 	return rows, err
 }
+
+// SQLite has one writer. Queue contenders before borrowing a connection so
+// a slow write cannot fill the request pool with busy handlers and starve
+// WAL readers. BEGIN IMMEDIATE takes the SQLite reservation before returning,
+// so the next contender can wait there while the transaction runs.
+func (g *databaseGuard) acquireWriter(ctx context.Context) error {
+	g.queuedWriters.Add(1)
+	defer g.queuedWriters.Add(-1)
+	select {
+	case g.writer <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (g *databaseGuard) releaseWriter() { <-g.writer }
+
 func (s *Store) dbExec(query string, args ...any) (sql.Result, error) {
 	return s.dbExecContext(nil, query, args...)
 }
@@ -121,6 +141,12 @@ func (s *Store) dbExecContext(parent context.Context, query string, args ...any)
 	ctx, cancel := s.databaseContext(parent)
 	defer cancel()
 	start := time.Now()
+	g := s.guard()
+	if err := g.acquireWriter(ctx); err != nil {
+		s.observeDatabase(2, start, err)
+		return nil, err
+	}
+	defer g.releaseWriter()
 	result, err := s.db.ExecContext(ctx, query, args...)
 	s.observeDatabase(2, start, err)
 	return result, err
@@ -132,12 +158,23 @@ func (s *Store) dbBeginTx(parent context.Context, options *sql.TxOptions) (*sql.
 	}
 	ctx, cancel := s.databaseContext(parent)
 	start := time.Now()
-	tx, err := s.db.BeginTx(ctx, options)
+	tx, err := s.beginQueued(ctx, options)
 	s.observeDatabase(3, start, err)
 	if err != nil {
 		cancel()
 	}
 	return tx, err
+}
+
+// Batch ingestion shares writer admission but retains its own lifetime.
+// Applying the short metadata deadline to a telemetry batch can lose events.
+func (s *Store) beginQueued(ctx context.Context, options *sql.TxOptions) (*sql.Tx, error) {
+	g := s.guard()
+	if err := g.acquireWriter(ctx); err != nil {
+		return nil, err
+	}
+	defer g.releaseWriter()
+	return s.db.BeginTx(ctx, options)
 }
 
 // databaseHandle adapts helpers shared by *sql.Tx and *sql.DB. Transaction
@@ -186,7 +223,7 @@ func (s *Store) databaseMetrics() map[string]any {
 		v := &s.guard().operations[i]
 		operations[name] = map[string]any{"count": v.Count.Load(), "errors": v.Errors.Load(), "timeouts": v.Timeouts.Load(), "duration_ms": float64(v.DurationNS.Load()) / 1e6, "max_ms": float64(v.MaxNS.Load()) / 1e6}
 	}
-	return map[string]any{"max_open": stats.MaxOpenConnections, "open": stats.OpenConnections, "in_use": stats.InUse, "idle": stats.Idle, "wait_count": stats.WaitCount, "wait_duration_ms": float64(stats.WaitDuration) / float64(time.Millisecond), "operations": operations}
+	return map[string]any{"queued_writers": s.guard().queuedWriters.Load(), "max_open": stats.MaxOpenConnections, "open": stats.OpenConnections, "in_use": stats.InUse, "idle": stats.Idle, "wait_count": stats.WaitCount, "wait_duration_ms": float64(stats.WaitDuration) / float64(time.Millisecond), "operations": operations}
 }
 func (s *Server) handleDatabaseReadiness(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
@@ -202,5 +239,11 @@ func (s *Server) handleDatabaseReadiness(w http.ResponseWriter, r *http.Request)
 	if !ready {
 		status = http.StatusServiceUnavailable
 	}
-	writeJSONStatus(w, status, map[string]any{"ok": ready, "database_ok": err == nil, "database": s.store.databaseMetrics()})
+	// Keep read-only recovery available under pressure. Expose a coarse
+	// warning without disclosing paths or filesystem capacity.
+	disk := map[string]string{"database": diskPressure(runtimeStateDiskFree(s.store.path))}
+	if s.ready.Load() && s.localApps != nil {
+		disk["apps"] = diskPressure(runtimeStateDiskFree(s.localApps.cacheDir))
+	}
+	writeJSONStatus(w, status, map[string]any{"ok": ready, "database_ok": err == nil, "database": s.store.databaseMetrics(), "disk": disk})
 }

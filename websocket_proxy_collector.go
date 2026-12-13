@@ -215,7 +215,7 @@ func (s *Server) stopProxyTelemetry(ctx context.Context) {
 	}
 }
 func (s *Store) insertProxyTelemetry(ctx context.Context, events []TelemetryEvent) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.beginQueued(ctx, nil)
 	if err != nil {
 		return err
 	}
