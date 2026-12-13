@@ -32,20 +32,34 @@ func (s *Server) queueAppSubscriptions(ev AppEvent) error {
 	return err
 }
 func (s *Server) queueAppSubscriptionsWithID(ev AppEvent, publisherID string) (bool, error) {
+	return s.commitAppEvent(ev, publisherID, nil)
+}
+
+func (s *Server) commitAppEvent(ev AppEvent, publisherID string, staged *TelemetryEvent) (bool, error) {
+	if staged != nil {
+		s.activityWipeMu.RLock()
+		defer s.activityWipeMu.RUnlock()
+	}
 	tx, err := s.store.dbBegin()
 	if err != nil {
 		return false, err
 	}
 	defer tx.Rollback()
-	duplicate, err := s.queueAppSubscriptionsTx(tx, ev, publisherID)
+	duplicate, err := s.queueAppSubscriptionsTx(tx, ev, publisherID, staged)
 	if err != nil {
 		return false, err
 	}
-	return duplicate, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	if staged != nil && staged.ID != "" {
+		s.activityBroadcaster().Broadcast([]TelemetryEvent{*staged})
+	}
+	return duplicate, nil
 }
 
 // Also used by platform operations so state and notifications commit together.
-func (s *Server) queueAppSubscriptionsTx(tx *sql.Tx, ev AppEvent, publisherID string) (bool, error) {
+func (s *Server) queueAppSubscriptionsTx(tx *sql.Tx, ev AppEvent, publisherID string, staged *TelemetryEvent) (bool, error) {
 	key := generateID()
 	var err error
 	if publisherID != "" {
@@ -90,8 +104,23 @@ func (s *Server) queueAppSubscriptionsTx(tx *sql.Tx, ev AppEvent, publisherID st
 	if err = queueAppEventTargets(tx, ev, key); err != nil {
 		return false, err
 	}
-	if err = s.queueUserNotifications(tx, ev, key); err != nil {
+	manifest, status, err := installedEventManifest(tx, ev.InstallID)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
 		return false, err
+	}
+	if status == "running" {
+		if err = s.queueUserNotifications(tx, ev, key, manifest); err != nil {
+			return false, err
+		}
+	}
+	// A sidecar may seed current state during OnMount, before readiness.
+	if staged != nil && (status == "running" || status == "pending") && ev.Time.After(s.activityWipedAt) {
+		if err := stageAppActivity(tx, ev, key, manifest, staged); err != nil {
+			log.Printf("[ACTIVITY] skipped AppBus projection for installation %d: %v", ev.InstallID, err)
+		}
 	}
 	return false, nil
 }

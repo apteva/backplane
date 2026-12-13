@@ -2304,6 +2304,10 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	s.agentActivity(r, inst, "created", "", 0)
+	for _, id := range selectedAppInstallIDs {
+		s.agentActivity(r, inst, "attachment.added", "app", id)
+	}
 	// Start unless explicitly disabled. P1 fix: refuse to start when
 	// the user has no LLM provider configured for this project. The
 	// agent row is still created (status=stopped) so the operator can
@@ -2521,6 +2525,7 @@ func (s *Server) handleInstance(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
+		s.agentActivity(r, inst, "updated", "identity", 0)
 		writeJSON(w, inst)
 
 	case http.MethodDelete:
@@ -2558,6 +2563,7 @@ func (s *Server) handleInstance(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		s.agentActivity(r, inst, "deleted", "", 0)
 		// 5. Remove on-disk state: config.json, apteva-core.log,
 		// history/*.jsonl, workspace/. Done last so the DB row is
 		// already gone — if RemoveAll fails we have an orphan dir
@@ -2603,6 +2609,7 @@ func (s *Server) handleStopInstance(w http.ResponseWriter, r *http.Request) {
 	inst.Port = 0
 	inst.CoreAPIKey = ""
 	s.store.UpdateAgent(inst)
+	s.agentActivity(r, inst, "stopped", "", 0)
 	writeJSON(w, inst)
 }
 
@@ -3218,6 +3225,7 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	beforeActivity, _ := s.store.agentAppInstallIDs(inst.ID)
 	serviceConfig := inst.Config
 	if body.Config != "" {
 		serviceConfig = body.Config
@@ -3608,6 +3616,7 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 			if directiveSent {
 				s.refreshChannelChatConversationDirectives(inst.ID)
 			}
+			s.configActivity(r, inst, beforeActivity)
 			// Core takes the new provider choice but can't run it when its
 			// credentials arrived after the core started. Restart so it can.
 			if effectiveDefault != "" {
@@ -3709,6 +3718,7 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 	if directiveSent {
 		s.refreshChannelChatConversationDirectives(inst.ID)
 	}
+	s.configActivity(r, inst, beforeActivity)
 	log.Printf("[CONFIG] PUT stopped agent=%d — persisted to config.json (applies on next start)", inst.ID)
 	data, _ := json.Marshal(inst)
 	var out map[string]any

@@ -784,6 +784,9 @@ func (s *Server) handleCallbackInstances(w http.ResponseWriter, r *http.Request,
 				}
 				return
 			}
+			if receipt.Accepted && !receipt.Duplicate {
+				s.deliveredActivity(agent, installID, body.ThreadID)
+			}
 			writeJSON(w, receipt)
 			return
 		}
@@ -812,6 +815,7 @@ func (s *Server) handleCallbackInstances(w http.ResponseWriter, r *http.Request,
 			http.Error(w, fmt.Sprintf("core event http %d: %s", resp.StatusCode, string(raw)), http.StatusBadGateway)
 			return
 		}
+		s.deliveredActivity(agent, installID, body.ThreadID)
 		writeJSON(w, map[string]any{"queued": true, "message": body.Message})
 		return
 	}
@@ -1064,7 +1068,9 @@ func (s *Server) handleCallbackIntegrations(w http.ResponseWriter, r *http.Reque
 			writeFileProblem(w, fileProblem(400, "unsupported_file_argument", "delegated provider tools do not declare file arguments"))
 			return
 		}
+		finishActivity := s.integrationActivity(r, conn, installID, tool.Name, "")
 		result, err := s.executeDelegatedProviderToolContext(r.Context(), installID, connID, conn, grant, tool.Name, executionInput)
+		finishActivity(err == nil && (result == nil || result.Success))
 		if err != nil {
 			log.Printf("[INTEGRATIONS-EXEC] ERROR install=%d conn=%d slug=%s tool=%s error=%s", installID, connID, conn.AppSlug, tool.Name, truncate(err.Error(), 500))
 			writeJSON(w, map[string]any{"success": false, "data": err.Error()})
@@ -1111,7 +1117,9 @@ func (s *Server) handleCallbackIntegrations(w http.ResponseWriter, r *http.Reque
 	}
 	var result *ExecuteResult
 	if err == nil {
+		finishActivity := s.integrationActivity(r, conn, installID, tool.Name, environmentID)
 		result, err = s.executeConnectionToolWithRefreshContext(r.Context(), persistTargetID, ctx.App, tool, ctx.Credentials, ctx.Input, environmentID)
+		finishActivity(err == nil && result != nil && result.Success)
 	}
 	if err == nil && result != nil && result.Success && fileCallerContext.agentID != 0 {
 		result.Data, err = s.storeToolBlobValue(r.Context(), result.Data, fileCallerContext)
@@ -1325,7 +1333,7 @@ func (s *Server) handleCallbackApps(w http.ResponseWriter, r *http.Request, part
 		},
 	}
 	rpcBody, _ := json.Marshal(rpc)
-	requestContext := withAutomaticAdmissionMetadata(r.Context(), automaticAdmissionMetadata{
+	requestContext := withAutomaticAdmissionMetadata(appActivityContext(r), automaticAdmissionMetadata{
 		target:     fmt.Sprintf("app:%d", targetInstallID),
 		operation:  admissionCallbackIdentity(body.Tool, body.Input),
 		caller:     fmt.Sprintf("app:%d", installID),
@@ -1351,6 +1359,9 @@ func (s *Server) handleCallbackApps(w http.ResponseWriter, r *http.Request, part
 	if r.Header.Get(sdk.HeaderAppResultFormat) == sdk.AppResultJSON {
 		req.Header.Set(sdk.HeaderAppResultFormat, sdk.AppResultJSON)
 	}
+	finish := s.beginActivity(effectiveProjectID, "app.call", 0, installID, sdk.ActivityTrace(requestContext), sdk.NativeActivity{TargetInstallID: targetInstallID, Operation: body.Tool})
+	success := false
+	defer func() { finish(success) }()
 	resp, err := s.appCallbackClient().Do(req)
 	if err != nil {
 		if isAdmissionFailure(err) {
@@ -1375,6 +1386,7 @@ func (s *Server) handleCallbackApps(w http.ResponseWriter, r *http.Request, part
 		return
 	}
 	direct := resp.Header.Get(sdk.HeaderAppResultFormat) == sdk.AppResultJSON && r.Header.Get(sdk.HeaderAppResultFormat) == sdk.AppResultJSON
+	success = resp.StatusCode/100 == 2 && json.Valid(respBody) && (direct || appCallProtocolError(respBody) == nil)
 	if direct {
 		w.Header().Set(sdk.HeaderAppResultFormat, sdk.AppResultJSON)
 	}
@@ -1574,6 +1586,21 @@ func (s *Server) handleCallbackAppProxy(w http.ResponseWriter, r *http.Request, 
 		setTrustedAppPrincipalHeaders(req, target.Token, asserted)
 	}
 	configureAppClientIP(proxy, r, target.Token)
+	r = r.WithContext(appActivityContext(r))
+	r.Header.Set(sdk.HeaderActivityTrace, sdk.ActivityTrace(r.Context()))
+	finish := s.beginActivity(requestedProjectID, "app.call", 0, callerInstallID, sdk.ActivityTrace(r.Context()), sdk.NativeActivity{TargetInstallID: targetInstallID, Operation: "http." + r.Method})
+	success := false
+	defer func() { finish(success) }()
+	modify := proxy.ModifyResponse
+	proxy.ModifyResponse = func(resp *http.Response) error {
+		if modify != nil {
+			if err := modify(resp); err != nil {
+				return err
+			}
+		}
+		success = resp.StatusCode < 400
+		return nil
+	}
 	proxy.ServeHTTP(w, r)
 }
 

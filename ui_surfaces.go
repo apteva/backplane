@@ -62,6 +62,7 @@ func validDashboardWidgetSize(size string) bool {
 
 var dashboardHomeBuiltins = []dashboardWidgetDefinition{
 	{Component: "native:helper", Kind: "builtin", Label: "Apteva Helper", Description: "Build through the existing Conversations chat widget.", SupportedSizes: dashboardWidgetSizes, DefaultSize: "half"},
+	{Component: "native:live-team", Kind: "builtin", Label: "Live team", Description: "Watch agent creation, messages and tool calls across apps and integrations.", SupportedSizes: []string{"half", "full"}, DefaultSize: "full", SettingsSchema: map[string]any{"type": "object", "properties": map[string]any{"project_only": map[string]any{"type": "boolean", "title": "Only show project installs and tools attached to this team", "default": false}}}},
 	{Component: "native:system-map", Kind: "builtin", Label: "System map", Description: "Explore agents and their configured capabilities.", SupportedSizes: dashboardWidgetSizes, DefaultSize: "full"},
 	{Component: "native:result-preview", Kind: "builtin", Label: "Result / preview", Description: "Inspect selected activity and app outputs.", SupportedSizes: dashboardWidgetSizes, DefaultSize: "half"},
 	{Component: "native:workspace-summary", Kind: "builtin", Label: "Workspace overview", Description: "A compact view of the resources and state in this workspace.", SupportedSizes: dashboardWidgetSizes, DefaultSize: "full"},

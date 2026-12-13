@@ -125,6 +125,7 @@ func (s *Server) handleVerifyIntegrationWebhook(w http.ResponseWriter, r *http.R
 		http.Error(w, "verified webhook payload is not valid json", http.StatusBadRequest)
 		return
 	}
+	s.nativeActivity(s.projectForConnection(record.ConnectionID), "integration.webhook.received", 0, installID, "", sdk.NativeActivity{ConnectionID: record.ConnectionID, Service: record.ProviderSlug})
 	writeJSON(w, sdk.IntegrationWebhookVerifyResult{
 		Provider: record.ProviderSlug,
 		Event:    json.RawMessage(req.Payload),

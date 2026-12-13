@@ -95,7 +95,7 @@ func notificationAccess(db notificationDB, uid, install int64, project string) b
  AND (u.role='admin' OR (?<>'' AND EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=? AND pm.user_id=u.id)) OR (?='' AND i.installed_by=u.id))`, uid, install, project, project, project, project).Scan(&n)
 	return err == nil && n == 1
 }
-func notificationManifest(db notificationDB, install int64) (sdk.Manifest, string, error) {
+func installedEventManifest(db notificationDB, install int64) (sdk.Manifest, string, error) {
 	var m sdk.Manifest
 	var raw, status string
 	err := db.QueryRow(`SELECT COALESCE(NULLIF(i.manifest_json,''),a.manifest_json),i.status FROM app_installs i JOIN apps a ON a.id=i.app_id WHERE i.id=?`, install).Scan(&raw, &status)
@@ -238,17 +238,7 @@ func notificationLink(app, project string, install int64, template string, data 
 	return "/apps/" + url.PathEscape(app) + "/page?" + params.Encode()
 }
 
-func (s *Server) queueUserNotifications(tx *sql.Tx, ev AppEvent, key string) error {
-	m, status, err := notificationManifest(tx, ev.InstallID)
-	if err == sql.ErrNoRows {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if status != "running" {
-		return nil
-	}
+func (s *Server) queueUserNotifications(tx *sql.Tx, ev AppEvent, key string, m sdk.Manifest) error {
 	has := false
 	for _, e := range m.Provides.Publishes {
 		if e.Notification != nil && eventPatternMatches(e.Name, ev.Topic) {
@@ -260,7 +250,7 @@ func (s *Server) queueUserNotifications(tx *sql.Tx, ev AppEvent, key string) err
 		return nil
 	}
 	// A corrupt or invalid upgraded manifest must not generate unsafe notifications.
-	if err = sdk.ValidateManifest(&m); err != nil {
+	if err := sdk.ValidateManifest(&m); err != nil {
 		return nil
 	}
 	var data map[string]any
@@ -388,7 +378,7 @@ func (s *Server) notificationSources(uid int64, project string, only int64) ([]n
 		if !notificationAccess(s.store.boundedDatabase(nil), uid, id, project) {
 			continue
 		}
-		m, _, err := notificationManifest(s.store.boundedDatabase(nil), id)
+		m, _, err := installedEventManifest(s.store.boundedDatabase(nil), id)
 		if err != nil {
 			return nil, err
 		}
@@ -530,7 +520,7 @@ func (s *Server) handleUserNotifications(w http.ResponseWriter, r *http.Request)
 			writeJSON(w, map[string]bool{"ok": true})
 			return
 		}
-		m, _, err := notificationManifest(s.store.boundedDatabase(r.Context()), sub.InstallID)
+		m, _, err := installedEventManifest(s.store.boundedDatabase(r.Context()), sub.InstallID)
 		if err != nil {
 			fail(err)
 			return
@@ -675,7 +665,7 @@ func (s *Server) readUserNotifications(uid, before, exact int64, limit int) ([]u
 		n.Channels = intersectNotificationChannels(n.Channels, pref)
 		m, ok := cache[n.InstallID]
 		if !ok {
-			m, _, err = notificationManifest(s.store.boundedDatabase(nil), n.InstallID)
+			m, _, err = installedEventManifest(s.store.boundedDatabase(nil), n.InstallID)
 			if err != nil {
 				return nil, err
 			}

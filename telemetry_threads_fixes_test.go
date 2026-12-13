@@ -133,12 +133,12 @@ func TestThreadActivityCleansArgumentsAndCapsResults(t *testing.T) {
 func TestThreadPurposeSkipsLayout(t *testing.T) {
 	for directive, want := range map[string]string{
 		"# Role\n\nYou are the Messaging Agent. Triage the inbox.": "You are the Messaging Agent. Triage the inbox.",
-		"**Role**\n- Check the CRM inbox every hour":                "Check the CRM inbox every hour",
-		"Role:\n1. Close stale tickets":                             "Close stale tickets",
-		"<!-- internal\nnote -->\n---\n> Reply to Jane":              "Reply to Jane",
-		"```\ncode\n```":                                            "code",
-		"Run the shop.\nSecond line":                                "Run the shop.",
-		"## Only headings\n### here":                                "",
+		"**Role**\n- Check the CRM inbox every hour":               "Check the CRM inbox every hour",
+		"Role:\n1. Close stale tickets":                            "Close stale tickets",
+		"<!-- internal\nnote -->\n---\n> Reply to Jane":            "Reply to Jane",
+		"```\ncode\n```":             "code",
+		"Run the shop.\nSecond line": "Run the shop.",
+		"## Only headings\n### here": "",
 	} {
 		if got := threadPurpose(directive); got != want {
 			t.Errorf("threadPurpose(%q) = %q, want %q", directive, got, want)
@@ -221,4 +221,3 @@ func TestThreadListReadsUseIndexes(t *testing.T) {
 		t.Fatalf("ended-thread plan: %s", ended)
 	}
 }
-

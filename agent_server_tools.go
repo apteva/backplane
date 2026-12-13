@@ -215,6 +215,7 @@ func (s *Server) handleAgentServerTools(w http.ResponseWriter, r *http.Request, 
 		log.Printf("[SERVER-TOOLS] agent=%d tools=%v by=%d", agentID, agentServerTools(agent), getUserID(r))
 		reply := serverToolsReply(agent)
 		reply["applies"] = s.reloadAgentServerTools(r.Context(), agent)
+		s.agentActivity(r, agent, "updated", "server_tools", 0)
 		writeJSON(w, reply)
 	default:
 		http.Error(w, "GET or PUT only", http.StatusMethodNotAllowed)

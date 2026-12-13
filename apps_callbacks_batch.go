@@ -460,6 +460,7 @@ func safeTargetServerTiming(raw string) string {
 func setAppCallbackCallerHeaders(req *http.Request, ctx context.Context, projectID string) {
 	// App-call authorization already validated this scope. Clear any inbound
 	// value so an empty validated scope cannot retain an untrusted header.
+	req.Header.Set(sdk.HeaderActivityTrace, sdk.ActivityTrace(ctx))
 	req.Header.Del("X-Apteva-Project-ID")
 	if projectID != "" {
 		req.Header.Set("X-Apteva-Project-ID", projectID)
@@ -691,6 +692,17 @@ func (s *Server) handleCallbackAppBatch(w http.ResponseWriter, r *http.Request, 
 		http.Error(w, "target batch capability failed: "+capabilityErr.Error(), http.StatusBadGateway)
 		return
 	}
+	r = r.WithContext(appActivityContext(r))
+	finishes := make([]func(bool), len(body.Calls))
+	var results []sdk.AppCallResult
+	for i, call := range body.Calls {
+		finishes[i] = s.beginActivity(target.effectiveProject, "app.call", 0, installID, sdk.ActivityTrace(r.Context()), sdk.NativeActivity{Operation: call.Tool, TargetInstallID: target.targetInstallID})
+	}
+	defer func() {
+		for i, finish := range finishes {
+			finish(i < len(results) && results[i].Status/100 == 2 && results[i].Error == nil)
+		}
+	}()
 	if fastSupported {
 		fastResponse, targetTiming, unavailable, fastErr := s.dispatchInternalAppBatch(r.Context(), target, body)
 		if !unavailable {
@@ -709,6 +721,7 @@ func (s *Server) handleCallbackAppBatch(w http.ResponseWriter, r *http.Request, 
 				http.Error(w, "target batch failed: "+fastErr.Error(), http.StatusBadGateway)
 				return
 			}
+			results = fastResponse.Results
 			encoded, err := json.Marshal(fastResponse)
 			if err != nil || len(encoded) > maxAppBatchResponseBytes {
 				http.Error(w, "batch response too large or invalid", http.StatusBadGateway)
@@ -796,6 +809,7 @@ func (s *Server) handleCallbackAppBatch(w http.ResponseWriter, r *http.Request, 
 		go run()
 	}
 	wg.Wait()
+	results = response.Results
 	if tooLarge.Load() {
 		http.Error(w, errAppBatchTooLarge.Error(), 502)
 		return

@@ -146,6 +146,11 @@ type Server struct {
 	proxyTelemetryOnce      sync.Once
 	proxyTelemetryCollector *proxyTelemetryCollector
 	broadcaster             *TelemetryBroadcaster
+	activityWipeMu          sync.RWMutex
+	activityWipedAt         time.Time
+	activityOnce            sync.Once
+	activityBus             *TelemetryBroadcaster
+	activityWriter          *activityWriter
 	setupToken              string // one-time token for first registration (empty after use)
 	regMode                 string // "open", "locked", "setup" — controls registration
 	instanceSecret          string // shared secret for MCP and telemetry auth
@@ -664,6 +669,8 @@ func main() {
 		environments:   NewEnvironmentManager(environmentDataRoot(dataDir)),
 		geoCountry:     newManagedGeoCountryLookup(dataDir),
 	}
+	s.activityWriter = s.startActivityWriter()
+	defer s.activityWriter.close()
 	if os.Getenv("APTEVA_CLONE_QUARANTINE") != "1" {
 		if audit, err := openSecurityAuditLog(filepath.Join(dataDir, "security"), securityAuditOptionsFromEnv()); err != nil {
 			// Never fail closed on boot for this, but make the gap loud: the

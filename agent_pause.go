@@ -169,6 +169,10 @@ func (s *Server) handleAgentPause(w http.ResponseWriter, r *http.Request, agentI
 	if err := s.setAgentPause(r.Context(), agent.ID, want); err != nil {
 		// The state is stored; the keeper keeps trying to apply it.
 		log.Printf("[PAUSE] agent=%d paused=%v not applied yet: %v", agent.ID, want, err)
+	} else if want {
+		s.agentActivity(r, agent, "paused", "", 0)
+	} else {
+		s.agentActivity(r, agent, "resumed", "", 0)
 	}
 	running := s.agents != nil && s.agents.GetPort(agent.ID) != 0
 	status := "stopped"
