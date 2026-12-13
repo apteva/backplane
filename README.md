@@ -33,6 +33,27 @@ cd ../apteva && ./apteva   # spawns server + core automatically
 - **Dashboard** — embedded static web UI
 - **Proxy** — forwards CLI/dashboard requests to the correct core instance
 
+## Operational checks
+
+Use `GET /ready` to check database access. A 503 indicates that startup is
+incomplete or the database probe failed. A 200 can still carry disk warnings.
+Monitor these fields separately from process liveness at `/api/health`.
+
+- `disk.database` and `disk.apps` report `low` below 1 GiB and `critical` at
+  256 MiB or less. `unknown` means the filesystem could not be measured.
+  Check the volume containing the database and the app cache separately.
+- `database.queued_writers` counts writes waiting for admission before they
+  borrow a connection. Compare it with changes in `database.wait_count`,
+  `database.wait_duration_ms` and the per-operation timeout counters.
+  Timeout counters include caller cancellations and reset at process restart.
+
+If space is low, pause large imports, builds and transfers. Free space on the
+affected volume, then retry. Keep the SQLite database, WAL, shared memory
+files and app data together. Never remove these files to clear a warning.
+Source builds check for 1 GiB of headroom. New binary downloads and artifact
+extraction check for a 256 MiB reserve as they progress. These checks do
+not reserve space against other processes or limit writes inside running apps.
+
 ## API
 
 ### Auth (public)

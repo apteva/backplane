@@ -365,6 +365,9 @@ func (m *appRuntimeManager) buildRuntimePackage(d *runtimeDeployment, op *runtim
 		if d.PackagePreparation != nil {
 			pinned = d.PackagePreparation.SourceRevision
 		}
+		if err = m.s.localApps.checkSpace(work, appBuildMinimum); err != nil {
+			return result, err
+		}
 		repo := filepath.Join(work, "source")
 		revision, err = m.clonePackageSource(repo, d.Manifest.Runtime.Source, pinned)
 		if err != nil {
@@ -459,6 +462,13 @@ func (m *appRuntimeManager) buildRuntimePackage(d *runtimeDeployment, op *runtim
 	if result, err = m.cachedRuntimePackage(prep.BuildKey); err == nil {
 		return result, nil
 	} else if err != sql.ErrNoRows {
+		return result, err
+	}
+	minimum := appBuildMinimum
+	if archiveSHA != "" {
+		minimum = appDiskReserve + 1
+	}
+	if err = m.s.localApps.checkSpace(work, minimum); err != nil {
 		return result, err
 	}
 	if err = m.phase(op, "building_package"); err != nil {

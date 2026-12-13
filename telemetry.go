@@ -217,7 +217,7 @@ func generateID() string {
 func (s *Store) InsertTelemetry(events []TelemetryEvent) error {
 	// Batch ingest and catalog deduplication can outlast the guard's per-call
 	// deadline; a cancelled transaction would drop the whole batch.
-	tx, err := s.db.Begin()
+	tx, err := s.beginQueued(s.guard().ctx, nil)
 	if err != nil {
 		return err
 	}

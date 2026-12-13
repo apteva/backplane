@@ -459,8 +459,8 @@ func (l *securityAuditLog) refreshDisk() {
 	l.mu.Lock()
 	if err == nil {
 		l.diskFree = free
+		l.diskCheckedAt = time.Now().UTC()
 	}
-	l.diskCheckedAt = time.Now().UTC()
 	l.mu.Unlock()
 }
 
@@ -678,8 +678,8 @@ func (l *securityAuditLog) Health() SecurityAuditHealth {
 	}
 	recentError := !l.lastErrorAt.IsZero() && l.lastErrorAt.After(l.lastWriteAt)
 	fwdFailing := l.fwdLastError != "" && l.fwdLastErrAt.After(l.fwdLastOK)
+	h.DiskLow = l.opts.LowDiskBytes > 0 && !l.diskCheckedAt.IsZero() && h.DiskFreeBytes < l.opts.LowDiskBytes
 	l.mu.Unlock()
-	h.DiskLow = l.opts.LowDiskBytes > 0 && h.DiskFreeBytes > 0 && h.DiskFreeBytes < l.opts.LowDiskBytes
 	if h.ForwardEnabled {
 		h.ForwardLagCount = l.forwardLag()
 	}
