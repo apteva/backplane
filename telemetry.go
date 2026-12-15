@@ -145,13 +145,15 @@ func (b *TelemetryBroadcaster) ReplaySince(since uint64) ([]TelemetryEvent, bool
 
 // TelemetryEvent is the unified event format.
 type TelemetryEvent struct {
-	ID       string          `json:"id"`
-	AgentID  int64           `json:"instance_id"`
-	ThreadID string          `json:"thread_id"`
-	Type     string          `json:"type"`
-	Time     time.Time       `json:"time"`
-	Data     json.RawMessage `json:"data"`
-	Seq      uint64          `json:"seq,omitempty"`
+	activityProject string
+	activityPeer    int64
+	ID              string          `json:"id"`
+	AgentID         int64           `json:"instance_id"`
+	ThreadID        string          `json:"thread_id"`
+	Type            string          `json:"type"`
+	Time            time.Time       `json:"time"`
+	Data            json.RawMessage `json:"data"`
+	Seq             uint64          `json:"seq,omitempty"`
 }
 
 // TelemetryStats holds aggregated statistics.
@@ -217,7 +219,7 @@ func generateID() string {
 func (s *Store) InsertTelemetry(events []TelemetryEvent) error {
 	// Batch ingest and catalog deduplication can outlast the guard's per-call
 	// deadline; a cancelled transaction would drop the whole batch.
-	tx, err := s.db.Begin()
+	tx, err := s.beginQueued(s.guard().ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -453,6 +455,9 @@ func (s *Store) CleanOldTelemetry(maxAge time.Duration) (int64, error) {
 		if err != nil || n < 1000 {
 			if err == nil {
 				err = s.cleanToolCatalogs(cutoff)
+				if err == nil {
+					_, err = s.dbExec("DELETE FROM project_activity WHERE time < ?", cutoff)
+				}
 			}
 			return total, err
 		}
@@ -471,7 +476,7 @@ func (s *Store) WipeTelemetry() (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	for _, table := range []string{"tool_catalog_agents", "tool_catalogs"} {
+	for _, table := range []string{"project_activity", "project_activity_snapshots", "tool_catalog_agents", "tool_catalogs"} {
 		if _, err = tx.Exec("DELETE FROM " + table); err != nil {
 			return 0, err
 		}
@@ -486,6 +491,26 @@ func (s *Store) WipeTelemetry() (int64, error) {
 // --- HTTP Handlers ---
 
 // POST /telemetry — batch ingest from core instances
+func (s *Server) wipeTelemetry() (int64, error) {
+	s.activityWipeMu.Lock()
+	defer s.activityWipeMu.Unlock()
+	at := time.Now().UTC()
+	n, err := s.store.WipeTelemetry()
+	if err != nil {
+		return 0, err
+	}
+	s.activityWipedAt = at
+	// Advance past every pre-wipe cursor. Open streams detect the gap on
+	// their next refresh and fetch the now-empty snapshot list.
+	b := s.activityBroadcaster()
+	b.mu.Lock()
+	clear(b.replay)
+	b.replaySize, b.replayHead = 0, 0
+	b.nextSeq++
+	b.mu.Unlock()
+	return n, nil
+}
+
 func (s *Server) handleIngestTelemetry(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
@@ -1121,7 +1146,7 @@ func (s *Server) handleWipeTelemetry(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requirePlatformAdmin(w, r); !ok {
 		return
 	}
-	deleted, err := s.store.WipeTelemetry()
+	deleted, err := s.wipeTelemetry()
 	if err != nil {
 		http.Error(w, "wipe failed", http.StatusInternalServerError)
 		return

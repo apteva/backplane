@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	sdk "github.com/apteva/app-sdk"
 	"io"
 	"log"
 	"net/http"
@@ -970,6 +971,7 @@ func (s *Server) handleSubscriptionWebhook(w http.ResponseWriter, r *http.Reques
 		log.Printf("[WEBHOOK] sub %s has no HMAC secret — skipping verification", sub.ID)
 	}
 
+	s.nativeActivity(sub.ProjectID, "integration.webhook.received", sub.AgentID, sub.SourceInstallID, "", sdk.NativeActivity{ConnectionID: sub.ConnectionID, Service: sub.Slug})
 	// Delivery options apply only to verified events.
 	if subscriptionExpired(sub) {
 		s.retireSubscription(sub.UserID, sub.ID, "expired")

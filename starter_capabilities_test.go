@@ -37,11 +37,17 @@ func TestStarterPresetsApplyAndCreateScopedSpecialist(t *testing.T) {
 			continue
 		}
 		t.Run(preset.ID, func(t *testing.T) {
-			if len(preset.Agents) != 1 {
-				t.Fatal("expected one starter")
+			want := 1
+			required := []string{"tasks", "notes", "a2a", "conversations"}
+			if preset.ID == "mission-control" {
+				want = 2
+				required = []string{"tasks", "storage", "a2a", "conversations", "missions"}
+			}
+			if len(preset.Agents) != want {
+				t.Fatalf("expected %d initial agents", want)
 			}
 			spec := preset.Agents[0]
-			for _, app := range []string{"tasks", "notes", "a2a", "conversations"} {
+			for _, app := range required {
 				if !containsString(spec.Apps, app) {
 					t.Fatalf("missing %s", app)
 				}
@@ -66,7 +72,7 @@ func TestStarterPresetsApplyAndCreateScopedSpecialist(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(preview.Agents) != 1 || len(preview.Agents[0].Capabilities) != 1 {
+			if len(preview.Agents) != want || len(preview.Agents[0].Capabilities) != 1 {
 				t.Fatal("preview lost the management grant")
 			}
 			rows, _ := s.store.ListAgentsInProject("fresh")
@@ -84,10 +90,26 @@ func TestStarterPresetsApplyAndCreateScopedSpecialist(t *testing.T) {
 			}
 			apply()
 			rows, _ = s.store.ListAgentsInProject("fresh")
-			if len(rows) != 1 {
+			if len(rows) != want {
 				t.Fatalf("agents=%d", len(rows))
 			}
-			starter, _ := s.store.GetAgentByID(rows[0].ID)
+			var starter *Agent
+			initial := map[int64]bool{}
+			for _, row := range rows {
+				initial[row.ID] = true
+				stored, err := s.store.GetAgentByID(row.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if stored.Name == spec.Name {
+					starter = stored
+				} else if platformMCPAttached(stored) {
+					t.Fatal("unexpected management grant on reviewer")
+				}
+			}
+			if starter == nil {
+				t.Fatal("missing starter")
+			}
 			if !platformMCPAttached(starter) || !platformToolAllowed(starter, "agents_create") || platformToolAllowed(starter, "agents_delete") {
 				t.Fatal("wrong management grant")
 			}
@@ -98,7 +120,7 @@ func TestStarterPresetsApplyAndCreateScopedSpecialist(t *testing.T) {
 			}
 			apply()
 			rows, _ = s.store.ListAgentsInProject("fresh")
-			if len(rows) != 1 {
+			if len(rows) != want {
 				t.Fatal("reapply duplicated starter")
 			}
 			again, _ := s.store.GetAgentByID(starter.ID)
@@ -138,7 +160,7 @@ func TestStarterPresetsApplyAndCreateScopedSpecialist(t *testing.T) {
 				}
 			}
 			rows, _ = s.store.ListAgentsInProject("fresh")
-			if len(rows) != 2 {
+			if len(rows) != want+1 {
 				t.Fatalf("retry created %d agents", len(rows))
 			}
 			for _, listed := range rows {
@@ -147,7 +169,7 @@ func TestStarterPresetsApplyAndCreateScopedSpecialist(t *testing.T) {
 					t.Fatal(err)
 				}
 				child := *freshChild
-				if child.ID == starter.ID {
+				if initial[child.ID] {
 					continue
 				}
 				if platformMCPAttached(&child) {

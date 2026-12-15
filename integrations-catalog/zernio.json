@@ -1918,7 +1918,7 @@
     },
     {
       "name": "send_inbox_message",
-      "description": "Send a reply/message in a unified inbox conversation.",
+      "description": "Send text and/or one attachment in a unified inbox conversation. For attachments pass attachmentUrl plus attachmentType (image, video, audio, or file); attachmentName is optional.",
       "method": "POST",
       "path": "/inbox/conversations/{conversationId}/messages",
       "input_schema": {
@@ -1927,17 +1927,36 @@
           "conversationId": {
             "type": "string"
           },
+          "accountId": {
+            "type": "string",
+            "description": "Zernio social account ID to send from."
+          },
           "message": {
             "type": "string",
             "description": "Plain-text message body."
           },
-          "attachment": {
-            "type": "object",
-            "description": "Optional attachment payload supported by the target platform."
+          "attachmentUrl": {
+            "type": "string",
+            "description": "Publicly accessible HTTPS URL for an image, video, audio file, or document."
+          },
+          "attachmentType": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video",
+              "audio",
+              "file"
+            ],
+            "description": "Attachment type. Defaults to file upstream."
+          },
+          "attachmentName": {
+            "type": "string",
+            "description": "Optional display filename. Used by supported document channels such as WhatsApp."
           }
         },
         "required": [
-          "conversationId"
+          "conversationId",
+          "accountId"
         ]
       }
     },

@@ -346,3 +346,75 @@ func TestDatabasePoolCancellationBoundsManagerAndStoreShutdown(t *testing.T) {
 	}
 	held[0].Close()
 }
+
+func TestDatabasePoolWriterContentionLeavesDashboardReadable(t *testing.T) {
+	s, _ := poolComponentFixture(t)
+	s.ready.Store(true)
+	lock, err := s.store.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Rollback()
+
+	const writers = 2 * sqliteMaxOpenConns
+	done := make(chan error, writers)
+	for i := range writers {
+		go func() {
+			if i%4 == 3 {
+				done <- s.store.InsertTelemetry(nil)
+				return
+			}
+			if i%2 == 0 {
+				_, err := s.store.dbExec("UPDATE app_installs SET status_message=status_message")
+				done <- err
+				return
+			}
+			tx, err := s.store.dbBegin()
+			if err == nil {
+				err = tx.Commit()
+			}
+			done <- err
+		}()
+	}
+	waitPoolCondition(t, func() bool {
+		return s.store.guard().queuedWriters.Load() == writers-1
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if _, err := s.store.dbExecContext(ctx, "DELETE FROM app_installs"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("queued writer ignored deadline: %v", err)
+	}
+	// A held writer, the API usage worker and one SQLite contender.
+	if n := s.store.db.Stats().InUse; n > 3 {
+		t.Fatalf("writers occupied %d connections", n)
+	}
+	w := httptest.NewRecorder()
+	s.handleDatabaseReadiness(w, httptest.NewRequest("GET", "/ready", nil))
+	if w.Code != 200 {
+		t.Fatalf("readiness blocked: %s", w.Body.String())
+	}
+	var status struct {
+		Database struct {
+			Queued int64 `json:"queued_writers"`
+		} `json:"database"`
+		Disk map[string]string `json:"disk"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &status); err != nil || status.Database.Queued != writers-1 || status.Disk["database"] == "" {
+		t.Fatalf("missing pressure signal: %s", w.Body.String())
+	}
+	var n int
+	if err := s.store.dbQueryRow("SELECT count(*) FROM app_installs").Scan(&n); err != nil || n == 0 {
+		t.Fatalf("dashboard read: %d %v", n, err)
+	}
+	if err := lock.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	for range writers {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s.store.guard().queuedWriters.Load() != 0 {
+		t.Fatal("writer queue did not drain")
+	}
+}

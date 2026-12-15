@@ -431,6 +431,7 @@ func (s *Server) startManagedAgent(inst *Agent, providerEnv map[string]string, p
 		s.abandonUnsyncedAgentRuntime(inst)
 		return coreRuntimeInfo{}, err
 	}
+	s.agentActivity(nil, inst, "started", "", 0)
 	return info, nil
 }
 

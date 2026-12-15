@@ -130,6 +130,7 @@ var coreConfigSettings = []struct {
 	{"realtime_enabled", func() any { return new(bool) }},
 	{"realtime_voice", func() any { return new(string) }},
 	{"realtime_voice_mcp", func() any { return new([]string) }},
+	{"reasoning", func() any { return new(string) }},
 	{"main_pace", func() any { return new(corePaceSettings) }},
 }
 

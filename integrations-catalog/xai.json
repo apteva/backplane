@@ -98,6 +98,25 @@
     "env": {
       "XAI_API_KEY": "{{credentials.token}}"
     },
+    "realtime": {
+      "provider_key": "xai-realtime",
+      "default_model": "grok-voice-latest",
+      "models": [
+        {
+          "id": "grok-voice-latest",
+          "name": "Grok Voice Latest",
+          "available": true,
+          "default_voice": "eve"
+        },
+        {
+          "id": "grok-voice-3.0",
+          "name": "Grok Voice 3.0",
+          "available": true,
+          "default_voice": "eve"
+        }
+      ],
+      "voices": []
+    },
     "capabilities": [
       "llm",
       "streaming",

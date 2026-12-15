@@ -329,7 +329,13 @@ func managementGatewayConfig(inst *Agent, serverBin, serverPort string) map[stri
 		// The Helper reaches project apps only through this pair, and a call
 		// always follows a search. Deferred, each needed its own search_tools
 		// round before the first app call; kept loaded, none is needed.
-		loading["tools"] = map[string]any{"app_tool_search": "always", "app_tool_call": "always"}
+		pinned := map[string]any{"app_tool_search": "always", "app_tool_call": "always"}
+		for _, name := range []string{"apps_list", "apps_marketplace", "apps_install"} {
+			if platformToolAllowed(inst, name) {
+				pinned[name] = "always"
+			}
+		}
+		loading["tools"] = pinned
 	} else if inst != nil {
 		// "Is app X installed" and "which agent does Y" are the questions an
 		// agent with these tools is asked first. Deferred, the agent must
@@ -507,6 +513,8 @@ func (im *AgentManager) PreSeedConfig(instID int64, cfgJSON string) error {
 
 // ProviderInfo holds provider metadata for config.json injection.
 type ProviderInfo struct {
+	// Resolve capabilities for a per-agent model outside the shared tier list.
+	reasoningCatalog    func(context.Context) ([]ModelInfo, error)
 	ServiceTier         string
 	ServiceTiers        []string
 	AvailableModels     map[string]bool
@@ -665,6 +673,8 @@ func (im *AgentManager) Start(inst *Agent, providerEnv map[string]string, server
 		}
 	}
 
+	effort := configuredReasoning(inst.Config)
+	config["reasoning"] = effort
 	// Inject providers array into config (core reads "providers" field)
 	if len(providerPool) > 0 {
 		selected := effectiveProviderDefault(providerPool, configuredAgentDefaultProvider(inst.Config))
@@ -1168,6 +1178,9 @@ func buildAgentCoreProviderConfigs(pool []ProviderInfo, configJSON string, fallb
 		log.Printf("[RUNTIME-MODELS] ignoring incompatible saved agent override: %v", err)
 	} else {
 		applyAgentModelOverride(providers, effectiveDefault, model)
+		if configuredReasoning(configJSON) != "auto" {
+			restoreReasoningCapabilities(providers, saved.Providers, effectiveDefault, model)
+		}
 	}
 	realtimeProvider, realtimeModel := configuredAgentRealtimeSelection(configJSON)
 	if realtimeProvider != "" || realtimeModel != "" {
@@ -1907,6 +1920,8 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 		TemplateID      string `json:"template_id,omitempty"`
 		TemplateVersion *int   `json:"template_version,omitempty"`
 		FollowTemplate  *bool  `json:"follow_template,omitempty"`
+		// Labels — free-form key/value tags the server gives no meaning.
+		Labels map[string]string `json:"labels,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, "invalid JSON", http.StatusBadRequest)
@@ -1916,6 +1931,7 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "proactivity must be an integer from 0 to 100", http.StatusBadRequest)
 		return
 	}
+	modeGiven := body.Mode != ""
 	if body.Name == "" {
 		http.Error(w, "name required", http.StatusBadRequest)
 		return
@@ -2024,17 +2040,61 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	labels, err := validAgentLabels(body.Labels)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	// The agent this request creates an agent for, when the server's own
+	// gateway process says so. It becomes the new agent's origin and is held
+	// to the limits on agents creating agents.
+	origin := AgentOrigin{Via: agentOriginUser}
+	var creator *Agent
+	if id := s.internalCallerAgent(r); id > 0 {
+		if creator, err = s.store.GetAgentByIDContext(r.Context(), id); err != nil {
+			http.Error(w, "creating agent not found", http.StatusForbidden)
+			return
+		}
+		origin = AgentOrigin{Via: agentOriginAgent, AgentID: creator.ID}
+		if creator.Kind == "platform_helper" {
+			origin.Via = agentOriginHelper
+		}
+		if err := s.agentSpawnCheck(creator); err != nil {
+			http.Error(w, err.Error(), http.StatusForbidden)
+			return
+		}
+		if err := s.agentGrantCheck(creator, nil, body.Mode); err != nil {
+			if modeGiven {
+				http.Error(w, err.Error(), http.StatusForbidden)
+				return
+			}
+			// No mode was asked for: the new agent takes its creator's
+			// instead of a default looser than the creator may give.
+			body.Mode = creator.Mode
+		}
+	}
+
 	// Omitted means "use the project's creation defaults". A present array,
 	// including [], is an exact operator selection and therefore an opt-out.
 	selectedAppInstallIDs := []int64{}
 	if body.BoundAppInstallIDs == nil {
-		var err error
-		selectedAppInstallIDs, err = s.defaultAppInstallIDsForProject(body.ProjectID)
+		defaults, err := s.defaultAppInstallIDsForProject(body.ProjectID)
 		if err != nil {
 			http.Error(w, "resolve default apps", http.StatusInternalServerError)
 			return
 		}
+		// Defaults are not a request: an agent that may only give what it
+		// has passes on the defaults it has and drops the rest.
+		for _, id := range defaults {
+			if s.agentGrantCheck(creator, []int64{id}, "") == nil {
+				selectedAppInstallIDs = append(selectedAppInstallIDs, id)
+			}
+		}
 	} else {
+		if err := s.agentGrantCheck(creator, *body.BoundAppInstallIDs, ""); err != nil {
+			http.Error(w, err.Error(), http.StatusForbidden)
+			return
+		}
 		selectedAppInstallIDs = append(selectedAppInstallIDs, (*body.BoundAppInstallIDs)...)
 	}
 	if err := s.validateAllowedAppInstalls(userID, selectedAppInstallIDs); err != nil {
@@ -2071,7 +2131,25 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 
 	// Freeze the creation preference even when the agent is created stopped.
 	body.Config = s.applyNewAgentProviderDefault(userID, body.ProjectID, body.Config)
-	body.Config, err = s.prepareAgentBuiltins(r.Context(), body.Config, s.GetProviderPool(userID, body.ProjectID))
+	createPool := s.GetProviderPool(userID, body.ProjectID)
+	var createConfig map[string]any
+	_ = json.Unmarshal([]byte(body.Config), &createConfig)
+	if raw, ok := createConfig["reasoning"]; ok {
+		effort, err := checkReasoning(raw)
+		if err == nil {
+			selected := effectiveProviderDefault(createPool, configuredAgentDefaultProvider(body.Config))
+			err = prepareInitialReasoning(r.Context(), createPool, createConfig, selected, configuredAgentModelOverride(body.Config, selected), effort)
+			if err == nil && effort != "auto" {
+				encoded, _ := json.Marshal(createConfig)
+				body.Config = string(encoded)
+			}
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+	body.Config, err = s.prepareAgentBuiltins(r.Context(), body.Config, createPool)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -2102,6 +2180,11 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inst.Icon, inst.IconColor = body.Icon, body.IconColor
+	if err := s.store.recordAgentOrigin(inst.ID, origin, labels); err != nil {
+		_ = s.store.DeleteAgent(userID, inst.ID)
+		http.Error(w, "failed to save agent origin", http.StatusInternalServerError)
+		return
+	}
 	// The link's base is what the template version sets, so instructions
 	// edited before creation already count as local changes.
 	if templateSelection != nil {
@@ -2271,6 +2354,10 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	s.agentActivity(r, inst, "created", "", 0)
+	for _, id := range selectedAppInstallIDs {
+		s.agentActivity(r, inst, "attachment.added", "app", id)
+	}
 	// Start unless explicitly disabled. P1 fix: refuse to start when
 	// the user has no LLM provider configured for this project. The
 	// agent row is still created (status=stopped) so the operator can
@@ -2443,14 +2530,27 @@ func (s *Server) handleInstance(w http.ResponseWriter, r *http.Request) {
 			Name      *string `json:"name"`
 			Icon      *string `json:"icon"`
 			IconColor *string `json:"icon_color"`
+			// Labels replaces the agent's labels; {} clears them.
+			Labels *map[string]string `json:"labels"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			http.Error(w, "invalid JSON", http.StatusBadRequest)
 			return
 		}
-		if body.Name == nil && body.Icon == nil && body.IconColor == nil {
+		if body.Name == nil && body.Icon == nil && body.IconColor == nil && body.Labels == nil {
 			http.Error(w, "no identity fields provided", http.StatusBadRequest)
 			return
+		}
+		if body.Labels != nil {
+			labels, err := validAgentLabels(*body.Labels)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			if err := s.store.setAgentLabels(inst.ID, labels); err != nil {
+				http.Error(w, "failed to update labels", http.StatusInternalServerError)
+				return
+			}
 		}
 		if body.Name != nil {
 			name := strings.TrimSpace(*body.Name)
@@ -2475,6 +2575,7 @@ func (s *Server) handleInstance(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
+		s.agentActivity(r, inst, "updated", "identity", 0)
 		writeJSON(w, inst)
 
 	case http.MethodDelete:
@@ -2512,6 +2613,7 @@ func (s *Server) handleInstance(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		s.agentActivity(r, inst, "deleted", "", 0)
 		// 5. Remove on-disk state: config.json, apteva-core.log,
 		// history/*.jsonl, workspace/. Done last so the DB row is
 		// already gone — if RemoveAll fails we have an orphan dir
@@ -2557,6 +2659,7 @@ func (s *Server) handleStopInstance(w http.ResponseWriter, r *http.Request) {
 	inst.Port = 0
 	inst.CoreAPIKey = ""
 	s.store.UpdateAgent(inst)
+	s.agentActivity(r, inst, "stopped", "", 0)
 	writeJSON(w, inst)
 }
 
@@ -2975,6 +3078,19 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "mode must be autonomous, cautious, or learn", http.StatusBadRequest)
 			return
 		}
+		// An agent that was created by an agent cannot loosen any agent's
+		// mode past its own.
+		if id := s.internalCallerAgent(r); id > 0 {
+			caller, err := s.store.GetAgentByIDContext(r.Context(), id)
+			if err != nil {
+				http.Error(w, "calling agent not found", http.StatusForbidden)
+				return
+			}
+			if err := s.agentGrantCheck(caller, nil, mode); err != nil {
+				http.Error(w, err.Error(), http.StatusForbidden)
+				return
+			}
+		}
 	}
 	if value, exists := rawBody["directive"]; exists {
 		if _, ok := value.(string); !ok {
@@ -3036,6 +3152,13 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		var patch map[string]any
 		// validateAgentAttachmentSettings already validated the incoming object.
 		_ = json.Unmarshal([]byte(body.Config), &patch)
+		if value, ok := patch["reasoning"]; ok {
+			if _, duplicate := rawBody["reasoning"]; duplicate {
+				http.Error(w, "specify reasoning only once", 400)
+				return
+			}
+			rawBody["reasoning"] = value
+		}
 		if err := checkServerToolsPatch(saved, patch); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -3159,6 +3282,7 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	beforeActivity, _ := s.store.agentAppInstallIDs(inst.ID)
 	serviceConfig := inst.Config
 	if body.Config != "" {
 		serviceConfig = body.Config
@@ -3243,6 +3367,29 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	rawReasoning, reasoningSent := rawBody["reasoning"]
+	effort := configuredReasoning(inst.Config)
+	if reasoningSent {
+		var err error
+		effort, err = checkReasoning(rawReasoning)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if port > 0 && effort != "auto" {
+			var current struct {
+				Reasoning string `json:"reasoning"`
+			}
+			if err := s.behaviorCoreJSON(r.Context(), inst, http.MethodGet, "/config", nil, &current); err != nil {
+				http.Error(w, "could not verify the active Core reasoning settings", http.StatusBadGateway)
+				return
+			}
+			if current.Reasoning == "" {
+				http.Error(w, "restart this agent with the updated Core to set reasoning effort", http.StatusConflict)
+				return
+			}
+		}
+	}
 	effectiveDefault := ""
 	if body.Config != "" {
 		configured := configuredAgentDefaultProvider(body.Config)
@@ -3287,7 +3434,7 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		requestedRealtimeModel = strings.TrimSpace(value)
 	}
-	if len(body.Providers) > 0 || realtimeProviderSent || realtimeModelSent || serviceTiersSent || builtinSent {
+	if len(body.Providers) > 0 || realtimeProviderSent || realtimeModelSent || serviceTiersSent || builtinSent || (effort != "auto" && (reasoningSent || body.Config != "" || body.ModelOverride != nil)) {
 		// Core receives its existing providers[] shape; the new agent choice
 		// is server-owned metadata and is translated into that shape below.
 		pool := s.GetProviderPool(inst.UserID, inst.ProjectID)
@@ -3300,7 +3447,7 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		modelOverride := configuredAgentModelOverride(inst.Config, selected)
+		modelOverride := configuredAgentModelOverride(serviceConfig, selected)
 		if body.ModelOverride != nil {
 			modelOverride = strings.TrimSpace(*body.ModelOverride)
 		}
@@ -3309,6 +3456,10 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		applyAgentModelOverride(hydrated, selected, modelOverride)
+		if err := applyAgentReasoning(r.Context(), pool, hydrated, selected, modelOverride, effort); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		if requestedRealtimeProvider != "" || requestedRealtimeModel != "" {
 			provider, model, err := resolveRealtimeSelection(pool, requestedRealtimeProvider, requestedRealtimeModel)
 			if err != nil {
@@ -3412,7 +3563,7 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	// Save the validated effective provider rather than relying on whichever
 	// order SQLite or the dashboard happened to return.
-	if effectiveDefault != "" || realtimeProviderSent || realtimeModelSent || serviceTiersSent || builtinSent {
+	if effectiveDefault != "" || realtimeProviderSent || realtimeModelSent || serviceTiersSent || builtinSent || reasoningSent {
 		var cfg map[string]any
 		if strings.TrimSpace(inst.Config) != "" {
 			if err := json.Unmarshal([]byte(inst.Config), &cfg); err != nil {
@@ -3422,6 +3573,9 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		if cfg == nil {
 			cfg = map[string]any{}
+		}
+		if reasoningSent {
+			cfg["reasoning"] = effort
 		}
 		if providers, exists := rawBody["providers"]; exists {
 			cfg["providers"] = providers
@@ -3549,6 +3703,7 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 			if directiveSent {
 				s.refreshChannelChatConversationDirectives(inst.ID)
 			}
+			s.configActivity(r, inst, beforeActivity)
 			// Core takes the new provider choice but can't run it when its
 			// credentials arrived after the core started. Restart so it can.
 			if effectiveDefault != "" {
@@ -3650,6 +3805,7 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 	if directiveSent {
 		s.refreshChannelChatConversationDirectives(inst.ID)
 	}
+	s.configActivity(r, inst, beforeActivity)
 	log.Printf("[CONFIG] PUT stopped agent=%d — persisted to config.json (applies on next start)", inst.ID)
 	data, _ := json.Marshal(inst)
 	var out map[string]any
@@ -4100,6 +4256,7 @@ func (s *Server) serveStoppedInstanceData(w http.ResponseWriter, inst *Agent, pa
 			"mcp_servers":        config["mcp_servers"],
 			"providers":          config["providers"],
 			"threads":            config["threads"],
+			"reasoning":          configuredReasoning(inst.Config),
 			"unconscious":        config["unconscious"],
 			"memory":             config["memory"],
 			"execution_control":  config["execution_control"],

@@ -28,8 +28,8 @@ func TestProjectPresetCatalogIsVersionedAndContainsFourCategories(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(catalog.Presets) != 20 {
-		t.Fatalf("got %d presets, want 20", len(catalog.Presets))
+	if len(catalog.Presets) != 21 {
+		t.Fatalf("got %d presets, want 21", len(catalog.Presets))
 	}
 	counts := map[string]int{}
 	knownApps := map[string]bool{
@@ -44,7 +44,7 @@ func TestProjectPresetCatalogIsVersionedAndContainsFourCategories(t *testing.T) 
 		"screenshots": true, "signatures": true, "billing": true, "commerce": true,
 		"catalog": true, "inventory": true, "orders": true, "messaging": true,
 		"webinars": true, "workspaces": true, "a2a": true, "processes": true, "evals": true, "database": true,
-		"media-downloader": true, "media": true,
+		"missions": true, "media-downloader": true, "media": true,
 	}
 	requiredDomainApps := map[string][]string{
 		"personal-assistant":             {"todo", "notes", "calendar"},
@@ -112,7 +112,7 @@ func TestProjectPresetCatalogIsVersionedAndContainsFourCategories(t *testing.T) 
 		}
 	}
 	// Work, development, and business each include a specialist preset.
-	wantCounts := map[string]int{"personal": 4, "work": 5, "development": 6, "business": 5}
+	wantCounts := map[string]int{"personal": 4, "work": 6, "development": 6, "business": 5}
 	for category, want := range wantCounts {
 		if counts[category] != want {
 			t.Fatalf("category %s has %d presets, want %d", category, counts[category], want)
@@ -531,5 +531,59 @@ func TestProjectPresetApplyDoesNotInstallForNonAdmins(t *testing.T) {
 	}
 	if count != 0 {
 		t.Fatalf("non-admin apply installed %d apps, want 0", count)
+	}
+}
+
+func TestMissionControlApplyTwice(t *testing.T) {
+	s := newTestServer(t)
+	const project = "launch-project"
+	seedPresetProject(t, s, project)
+	for _, name := range []string{"missions", "conversations", "a2a", "storage", "tasks"} {
+		scope := project
+		if name == "conversations" {
+			scope = ""
+		}
+		id := seedAppWithTools(t, s, name, scope, []string{name + "_list"})
+		if err := s.registerAppMCP(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		req := authedRequest(t, http.MethodPost, "/projects/"+project+"/setup/apply", "", map[string]any{"preset_id": "mission-control", "description": "Prepare a checked report"})
+		req.Header.Set("X-Apteva-Operator-ID", "1")
+		rec := httptest.NewRecorder()
+		s.handleProject(rec, req)
+		var result map[string]any
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &result) != nil || result["status"] != "applied" {
+			t.Fatalf("apply %d: %s", i, rec.Body.String())
+		}
+		agents, err := s.store.ListAgentsInProject(project)
+		if err != nil || len(agents) != 2 {
+			t.Fatalf("agents=%d err=%v", len(agents), err)
+		}
+		for _, a := range agents {
+			fresh, err := s.store.GetAgentByID(a.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var cfg map[string]any
+			if err = json.Unmarshal([]byte(fresh.Config), &cfg); err != nil {
+				t.Fatal(err)
+			}
+			for _, app := range []string{"missions", "a2a", "storage", "tasks", "conversations"} {
+				if !hasMCPName(mcpMaps(cfg["mcp_servers"]), app) {
+					t.Errorf("%s missing %s", a.Name, app)
+				}
+			}
+			if strings.Contains(fresh.Config, "agents_create") != (a.Name == "Mission Lead") {
+				t.Errorf("wrong permissions for %s", a.Name)
+			}
+		}
+		layout := string(s.store.GetUserUILayout(1))
+		for _, widget := range []string{"native:live-team", "missions:mission-progress", "conversations:project-conversations", "conversations:inbox-overview"} {
+			if strings.Count(layout, widget) != 1 {
+				t.Errorf("expected one %s in %s", widget, layout)
+			}
+		}
 	}
 }

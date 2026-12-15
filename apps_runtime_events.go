@@ -15,6 +15,6 @@ func runtimeOperationEvent(op runtimeOperation, name, project, topic string) (Ap
 }
 func (s *Server) queueRuntimeOperationEventTx(tx *sql.Tx, op runtimeOperation, name, project, topic string) error {
 	ev, key := runtimeOperationEvent(op, name, project, topic)
-	_, err := s.queueAppSubscriptionsTx(tx, ev, key)
+	_, err := s.queueAppSubscriptionsTx(tx, ev, key, nil)
 	return err
 }

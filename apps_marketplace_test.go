@@ -55,6 +55,25 @@ func TestMarketplaceSupportsSearchCategoryAndPagination(t *testing.T) {
 	}
 }
 
+func TestMarketplaceInstalledFlagExcludesPrivateInstalls(t *testing.T) {
+	s := newTestServer(t)
+	id := seedAppWithTools(t, s, "studio", "other", []string{"studio_create"})
+	addPrivateInstall(t, s, id, "project", "internal")
+	registry := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]any{"schema": "apteva-app-registry/v1", "apps": []RegistryEntry{{Name: "studio"}}})
+	}))
+	defer registry.Close()
+	for project, want := range map[string]bool{"project": false, "other": true} {
+		req := authedRequest(t, http.MethodGet, "/apps/marketplace?project_id="+project+"&registry_url="+url.QueryEscape(registry.URL), "", nil)
+		rec := httptest.NewRecorder()
+		s.handleMarketplace(rec, req)
+		var result struct{ Apps []struct{ Installed bool } }
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &result) != nil || len(result.Apps) != 1 || result.Apps[0].Installed != want {
+			t.Fatalf("installed in %s, want %v: %s", project, want, rec.Body.String())
+		}
+	}
+}
+
 func TestMarketplaceOmitsInternalFrameworkApps(t *testing.T) {
 	s := newTestServer(t)
 	appRegistry := framework.NewRegistry(s.store.db, slog.Default())

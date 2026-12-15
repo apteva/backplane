@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -20,7 +21,7 @@ import (
 // Each call is admitted against the live operator conversation and app catalog.
 func helperAppToolDefinitions() []any {
 	return []any{
-		map[string]any{"name": "app_tool_search", "description": "List the tools of installed project apps. Returns, per matching app, every tool the Helper may call (name and short description). The tools field carries full input schemas and call references for the few tools that best match the query, for the tools named in tools (exact names), for a tool named exactly in query, and for all tools when the listing is small. Typical use: search by task, then pass the reference of the tool you need to app_tool_call. If that tool is listed under apps but not in tools, search once more with tools set to its exact name. A reference stays valid for 15 minutes (see expires_at) and can be used for several calls, so do not search again for a tool you already hold a reference to. No MCP connection needed. Only available in an operator Helper conversation.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"query": map[string]any{"type": "string", "description": "Task, app name or exact tool name"}, "app": map[string]any{"type": "string", "description": "Optional exact app slug; lists that app's tools whatever the query"}, "tools": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": helperToolDetailLimit, "description": "Optional exact tool names to get full schemas and call references for"}}, "required": []string{"query"}, "additionalProperties": false}},
+		map[string]any{"name": "app_tool_search", "description": "Find tools in installed project apps. If nothing fits, follow discovery guidance or use apps_marketplace for missing capabilities. Returns, per matching app, every tool the Helper may call (name and short description). The tools field carries full input schemas and call references for the few tools that best match the query, for the tools named in tools (exact names), for a tool named exactly in query, and for all tools when the listing is small. Typical use: search by task, then pass the reference of the tool you need to app_tool_call. If that tool is listed under apps but not in tools, search once more with tools set to its exact name. A reference stays valid for 15 minutes (see expires_at) and can be used for several calls, so do not search again for a tool you already hold a reference to. No MCP connection needed. Only available in an operator Helper conversation.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"query": map[string]any{"type": "string", "description": "Task, app name or exact tool name"}, "app": map[string]any{"type": "string", "description": "Optional exact app slug; lists that app's tools whatever the query"}, "tools": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": helperToolDetailLimit, "description": "Optional exact tool names to get full schemas and call references for"}}, "required": []string{"query"}, "additionalProperties": false}},
 		map[string]any{"name": "app_tool_call", "description": "Call an app tool with a reference returned by app_tool_search. A reference is valid for 15 minutes and for any number of calls. Rechecks project, operator permissions and enabled tools. Page context is not authorization. Get operator approval before consequential actions. Never retry a mutation after an uncertain result without checking its state.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"reference": map[string]any{"type": "string"}, "arguments": map[string]any{"type": "object"}}, "required": []string{"reference", "arguments"}, "additionalProperties": false}},
 	}
 }
@@ -205,6 +206,9 @@ func (s *Server) helperOperatorScope(r *http.Request, agent *Agent, thread, proj
 }
 
 type helperAppCandidate struct {
+	// Blocked installs have no callable tools. Only surface their status
+	// when named, never their hidden tools.
+	Blocked     string
 	Install     int64
 	App         string
 	DisplayName string
@@ -238,7 +242,10 @@ const (
 )
 
 func (s *Server) helperAppCandidates(project string) ([]helperAppCandidate, error) {
-	rows, err := s.store.dbQuery(`SELECT i.id,a.name,m.allowed_tools FROM app_installs i JOIN apps a ON a.id=i.app_id JOIN mcp_servers m ON m.upstream_id='app:'||i.id AND m.source='app' WHERE i.project_id=? AND i.status='running' AND m.status='running' ORDER BY a.name,i.id`, project)
+	rows, err := s.store.dbQuery(`SELECT i.id,a.name,i.status,COALESCE(m.status,''),COALESCE(m.allowed_tools,'[]')
+		FROM app_installs i JOIN apps a ON a.id=i.app_id
+		LEFT JOIN mcp_servers m ON m.upstream_id='app:'||i.id AND m.source='app'
+		WHERE i.project_id=? AND i.owner_install_id=0 AND i.private=0 ORDER BY a.name,i.id`, project)
 	if err != nil {
 		return nil, err
 	}
@@ -246,12 +253,14 @@ func (s *Server) helperAppCandidates(project string) ([]helperAppCandidate, erro
 	var out []helperAppCandidate
 	for rows.Next() {
 		var c helperAppCandidate
-		var allowed string
-		if err = rows.Scan(&c.Install, &c.App, &allowed); err != nil {
+		var status, bridge, allowed string
+		if err = rows.Scan(&c.Install, &c.App, &status, &bridge, &allowed); err != nil {
 			return nil, err
 		}
 		entry := s.installedApps.Get(c.Install)
-		if entry == nil {
+		if status != "running" || bridge != "running" || entry == nil {
+			c.Blocked = "unavailable"
+			out = append(out, c)
 			continue
 		}
 		var names []string
@@ -269,12 +278,38 @@ func (s *Server) helperAppCandidates(project string) ([]helperAppCandidate, erro
 				}
 			}
 		}
-		if len(c.Tools) > 0 {
-			out = append(out, c)
+		if len(c.Tools) == 0 {
+			c.Blocked = "no_enabled_tools"
 		}
+		out = append(out, c)
 	}
 	return out, rows.Err()
 }
+
+// Guide the next step without triggering external searches, installs or retries.
+func helperDiscoveryHint(agent *Agent, reason string, installID int64) map[string]any {
+	hint := map[string]any{"scope": "installed_apps", "reason": reason}
+	switch reason {
+	case "unavailable":
+		hint["guidance"] = "The installed app or its tool catalog is unavailable. Check readiness and missing setup. Do not reinstall."
+		if platformToolAllowed(agent, "apps_get") {
+			hint["next_tool"] = "apps_get"
+			hint["arguments"] = map[string]any{"install_id": installID, "view": "readiness"}
+		}
+	case "no_enabled_tools", "permission_denied":
+		hint["guidance"] = "Check access and enabled tools with the operator. Do not reinstall or bypass permissions."
+	case "no_match":
+		if platformToolAllowed(agent, "apps_marketplace") {
+			hint["next_tool"] = "apps_marketplace"
+			hint["guidance"] = "No matching installed tools were found. Check other_apps for an existing match, then search the Marketplace by app name or a short English capability term. Verify the match and authorization before installing."
+		} else {
+			hint["reason"] = "marketplace_restricted"
+			hint["guidance"] = "No matching installed tools were found and Marketplace search is restricted. Explain the access limit to the operator."
+		}
+	}
+	return hint
+}
+
 func (s *Server) helperToolSchemas(r *http.Request, agent *Agent, project, thread string, c helperAppCandidate) ([]map[string]any, error) {
 	raw, err := s.helperAppRequest(r, agent, project, thread, c.Install, c.App, "/mcp", "POST", []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 	if err != nil {
@@ -331,6 +366,7 @@ func (s *Server) handleHelperAppTool(w http.ResponseWriter, r *http.Request, age
 	if rpc.Params.Name == "app_tool_search" {
 		query, _ := args["query"].(string)
 		app, _ := args["app"].(string)
+		app = strings.TrimSpace(app)
 		if strings.TrimSpace(query) == "" || len(query) > 256 {
 			return fail(fmt.Errorf("query must contain 1–256 characters"))
 		}
@@ -358,8 +394,17 @@ func (s *Server) handleHelperAppTool(w http.ResponseWriter, r *http.Request, age
 		}
 		var matched []appHit
 		var others, skipped []any
+		var unavailable, omitted []string
+		var blocker map[string]any
 		for _, c := range candidates {
-			if app != "" && app != c.App {
+			if c.Blocked != "" {
+				if strings.EqualFold(app, c.App) || (app == "" && slices.Contains(words, strings.ToLower(c.App))) {
+					unavailable = append(unavailable, c.App)
+					blocker = helperDiscoveryHint(agent, c.Blocked, c.Install)
+				}
+				continue
+			}
+			if app != "" && !strings.EqualFold(app, c.App) {
 				skipped = append(skipped, map[string]any{"app": c.App, "app_display_name": c.DisplayName})
 				continue
 			}
@@ -447,7 +492,6 @@ func (s *Server) handleHelperAppTool(w http.ResponseWriter, r *http.Request, age
 		}
 		apps := []any{}
 		tools := []any{}
-		var unavailable, omitted []string
 		found := map[string]bool{}
 		size, detailSize := 0, 0
 		for _, m := range matched {
@@ -475,6 +519,12 @@ func (s *Server) handleHelperAppTool(w http.ResponseWriter, r *http.Request, age
 			schemas, e := s.helperToolSchemas(r, agent, project, thread, c)
 			if e != nil {
 				unavailable = append(unavailable, c.App)
+				var rejected *helperAppHTTPError
+				if errors.As(e, &rejected) && (rejected.status == http.StatusForbidden || rejected.status == http.StatusUnauthorized) {
+					blocker = helperDiscoveryHint(agent, "permission_denied", c.Install)
+				} else if blocker == nil {
+					blocker = helperDiscoveryHint(agent, "unavailable", c.Install)
+				}
 				continue
 			}
 			for _, tool := range schemas {
@@ -515,10 +565,15 @@ func (s *Server) handleHelperAppTool(w http.ResponseWriter, r *http.Request, age
 		if len(tools) > 0 {
 			note += fmt.Sprintf(" tools holds the input schema and a reference for app_tool_call; each reference is valid until its expires_at (%d minutes) and for any number of calls.", int(helperReferenceTTL.Minutes()))
 		}
-		if len(apps) > 0 && !all {
+		if len(apps) > 0 && !all && blocker == nil {
 			note += " For a tool listed under apps but not in tools, search again with tools set to its exact name."
 		}
 		out := map[string]any{"apps": apps, "tools": tools, "unavailable_apps": unavailable, "note": note}
+		if blocker != nil && len(tools) == 0 {
+			out["discovery"] = blocker
+		} else if len(matched) == 0 {
+			out["discovery"] = helperDiscoveryHint(agent, "no_match", 0)
+		}
 		if len(others) > 0 {
 			out["other_apps"] = others
 		}

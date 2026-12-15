@@ -115,12 +115,22 @@ func TestManagementGatewayConfigUsesSharedHTTPTransport(t *testing.T) {
 	if ordinary["transport"] != "http" || ordinary["command"] != nil || ordinary["url"] != helper["url"] {
 		t.Fatalf("ordinary gateway=%#v", ordinary)
 	}
-	// The Helper keeps its two app tools loaded; every other server tool, and
-	// every tool for other agents, stays deferred.
+	// Only Helper keeps the complete discovery path loaded.
 	helperLoading := helper["tool_loading"].(map[string]any)
 	pinned, _ := helperLoading["tools"].(map[string]any)
-	if helperLoading["default"] != "deferred" || len(pinned) != 2 || pinned["app_tool_search"] != "always" || pinned["app_tool_call"] != "always" {
+	if helperLoading["default"] != "deferred" || len(pinned) != 5 {
 		t.Fatalf("helper tool_loading=%#v", helperLoading)
+	}
+	for _, name := range []string{"apps_list", "apps_marketplace", "apps_install"} {
+		if pinned[name] != "always" || !projectConversationGatewayTools[name] {
+			t.Errorf("missing project discovery tool %s", name)
+		}
+	}
+	restricted := &Agent{Kind: "platform_helper", Config: `{"platform_mcp_tools":["apps_list"]}`}
+	policy := managementGatewayConfig(restricted, "", "5280")["tool_loading"].(map[string]any)
+	tools := policy["tools"].(map[string]any)
+	if len(tools) != 3 || tools["apps_list"] != "always" || tools["apps_marketplace"] != nil || tools["apps_install"] != nil {
+		t.Fatalf("ignored Helper's restricted grant: %v", tools)
 	}
 	for _, definition := range helperAppToolDefinitions() {
 		name, _ := definition.(map[string]any)["name"].(string)

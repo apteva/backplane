@@ -33,6 +33,27 @@ cd ../apteva && ./apteva   # spawns server + core automatically
 - **Dashboard** — embedded static web UI
 - **Proxy** — forwards CLI/dashboard requests to the correct core instance
 
+## Operational checks
+
+Use `GET /ready` to check database access. A 503 indicates that startup is
+incomplete or the database probe failed. A 200 can still carry disk warnings.
+Monitor these fields separately from process liveness at `/api/health`.
+
+- `disk.database` and `disk.apps` report `low` below 1 GiB and `critical` at
+  256 MiB or less. `unknown` means the filesystem could not be measured.
+  Check the volume containing the database and the app cache separately.
+- `database.queued_writers` counts writes waiting for admission before they
+  borrow a connection. Compare it with changes in `database.wait_count`,
+  `database.wait_duration_ms` and the per-operation timeout counters.
+  Timeout counters include caller cancellations and reset at process restart.
+
+If space is low, pause large imports, builds and transfers. Free space on the
+affected volume, then retry. Keep the SQLite database, WAL, shared memory
+files and app data together. Never remove these files to clear a warning.
+Source builds check for 1 GiB of headroom. New binary downloads and artifact
+extraction check for a 256 MiB reserve as they progress. These checks do
+not reserve space against other processes or limit writes inside running apps.
+
 ## API
 
 ### Auth (public)
@@ -161,6 +182,30 @@ Each core instance gets an `apteva-server` MCP gateway injected automatically. T
 | `activate_provider` | Switch LLM provider |
 
 The agent can manage its own integrations and connections.
+
+### Per-agent reasoning effort
+
+New and existing agents default to **Auto**. Core can choose the effort as it
+works or leave it to the provider. Selecting a model alone keeps this behavior.
+In the Dashboard, choose **Reasoning effort** when creating or editing an agent.
+
+For MCP, use `agents_models` to check the selected model's
+`capabilities.supported_reasoning_levels`. For example, if the model advertises
+Medium, pass these arguments to `agents_update` with the target agent's ID.
+
+```json
+{"id": 42, "provider": "openai-codex", "model": "gpt-6.3-astra", "reasoning": "medium"}
+```
+
+`agents_create` accepts the same provider, model and reasoning fields.
+Omitting `reasoning` on update preserves the saved choice. To restore automatic
+effort while keeping the model, send `{"id": 42, "reasoning": "auto"}`.
+Use `agents_get` to verify the saved choice.
+
+The setting applies to subsequent calls on threads that inherit the agent's
+effort. Threads with their own explicit reasoning setting keep it. A running
+agent on an older Core needs a restart with the updated binary before it can
+accept an explicit effort.
 
 ## Configuration
 

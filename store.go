@@ -115,6 +115,13 @@ type Agent struct {
 	MemoryLevels        bool      `json:"memory_levels"` // the agent's Core has memory levels; not stored
 	CreatedAt           time.Time `json:"created_at"`
 
+	// How the agent came to exist and its free-form labels; not stored on
+	// the agents row. See agent_origin.go.
+	Origin *AgentOrigin      `json:"origin,omitempty"`
+	Labels map[string]string `json:"labels,omitempty"`
+	// Paused is the stored wish that the agent stay paused; see agent_pause.go.
+	Paused bool `json:"paused,omitempty"`
+
 	// The running core can't use the provider credentials saved now: its
 	// chosen provider can't run, or the credentials changed since it started.
 	ProviderUnavailable *coreProviderUnavailable `json:"provider_unavailable,omitempty"`
@@ -709,6 +716,26 @@ func (s *Store) migrate() error {
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		);
 
+		CREATE TABLE IF NOT EXISTS project_activity_snapshots (
+ project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+ install_id INTEGER NOT NULL REFERENCES app_installs(id) ON DELETE CASCADE,
+ revision INTEGER NOT NULL, updated_at TEXT NOT NULL, snapshot TEXT NOT NULL,
+ PRIMARY KEY(project_id,install_id)
+ );
+ CREATE TABLE IF NOT EXISTS project_activity (
+			seq INTEGER PRIMARY KEY AUTOINCREMENT,
+			id TEXT NOT NULL UNIQUE,
+			project_id TEXT NOT NULL,
+			agent_id INTEGER NOT NULL,
+			peer_id INTEGER NOT NULL,
+			thread_id TEXT NOT NULL DEFAULT '',
+			type TEXT NOT NULL,
+			time TEXT NOT NULL,
+			data TEXT NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS idx_activity_project ON project_activity(project_id,seq);
+		CREATE INDEX IF NOT EXISTS idx_activity_time ON project_activity(time);
+
 		CREATE TABLE IF NOT EXISTS telemetry (
 			id TEXT PRIMARY KEY,
 			agent_id INTEGER NOT NULL,
@@ -747,6 +774,16 @@ func (s *Store) migrate() error {
 			kind TEXT NOT NULL DEFAULT 'user',
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		);
+		-- How an agent came to exist, and its free-form labels. Origin is
+		-- written once at creation; see agent_origin.go.
+		CREATE TABLE IF NOT EXISTS agent_meta (
+			agent_id            INTEGER PRIMARY KEY,
+			created_via         TEXT NOT NULL DEFAULT '',
+			created_by_agent_id INTEGER NOT NULL DEFAULT 0,
+			labels              TEXT NOT NULL DEFAULT '{}',
+			paused              INTEGER NOT NULL DEFAULT 0
+		);
+		CREATE INDEX IF NOT EXISTS idx_agent_meta_creator ON agent_meta(created_by_agent_id);
 		CREATE TABLE IF NOT EXISTS agent_appearances (
 			agent_id INTEGER PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE,
 			icon TEXT NOT NULL DEFAULT 'robot',
@@ -2681,6 +2718,7 @@ func (s *Store) DeleteUser(userID int64) error {
 	for _, q := range []string{
 		"DELETE FROM telemetry WHERE agent_id IN (SELECT id FROM agents WHERE user_id = ?)",
 		"DELETE FROM agent_template_links WHERE agent_id IN (SELECT id FROM agents WHERE user_id = ?)",
+		"DELETE FROM agent_meta WHERE agent_id IN (SELECT id FROM agents WHERE user_id = ?)",
 		"DELETE FROM agents WHERE user_id = ?",
 		"DELETE FROM api_keys WHERE user_id = ?",
 		"DELETE FROM sessions WHERE user_id = ?",
@@ -3657,6 +3695,7 @@ func (s *Store) DeleteAgent(userID, instanceID int64) error {
 		"DELETE FROM agent_thread_scopes   WHERE agent_id = ?",
 		"DELETE FROM agent_creation_keys   WHERE agent_id = ?",
 		"DELETE FROM agent_template_links  WHERE agent_id = ?",
+		"DELETE FROM agent_meta            WHERE agent_id = ?",
 		"DELETE FROM agents                 WHERE id = ?",
 	}
 	for _, q := range stmts {

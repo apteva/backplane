@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "presets": [
+    {
+      "id": "mission-control",
+      "name": "Mission Control",
+      "category": "work",
+      "interface_level": "business",
+      "description": "Describe an outcome to Helper. Review the plan, launch a team and watch its work.",
+      "match": [
+        "mission control",
+        "launch a mission",
+        "mission team",
+        "independent reviewer"
+      ],
+      "highlights": [
+        "Lead and independent reviewer",
+        "Live team map and mission progress",
+        "Project files, tasks and approvals"
+      ],
+      "agents": [
+        {
+          "key": "lead",
+          "name": "Mission Lead",
+          "mode": "cautious",
+          "icon": "manager",
+          "unconscious": false,
+          "apps": [
+            "missions",
+            "a2a",
+            "storage",
+            "tasks",
+            "conversations"
+          ],
+          "directive": "Lead approved missions and coordinate their specialists. Use mission_get first. Follow the running-a-mission skill. Inspect existing agents before creating specialists via apteva-server. Apply mission labels, scope each specialist to its assigned tools, attach Missions and A2A, and keep within the team limit. Send bounded agent_ask requests and wait for receipts. Use Tasks for deliverables, Storage for artifacts, mission_report for blockers and mission_check for evidence. Request independent review before mission_finish. Work only inside this project. Wait for a mission brief. Respect mission limits, pause instructions and approval requirements. Ask before spending money, publishing, sending externally or deleting data. Never invent evidence. Project context: {{description}}",
+          "capabilities": [
+            {
+              "name": "apteva-server",
+              "allowed_tools": [
+                "agents_list",
+                "agents_get",
+                "agents_create",
+                "agents_update",
+                "agents_start",
+                "agents_pause",
+                "agents_resume",
+                "apps_list",
+                "agents_send_event"
+              ]
+            }
+          ]
+        },
+        {
+          "key": "reviewer",
+          "name": "Reviewer",
+          "mode": "cautious",
+          "icon": "analyst",
+          "unconscious": false,
+          "apps": [
+            "missions",
+            "a2a",
+            "storage",
+            "tasks",
+            "conversations"
+          ],
+          "directive": "Review mission checks independently. Read mission_get, inspect the actual artifacts in Storage and use mission_check to record evidence-backed percentages. Return missing evidence to the lead via A2A. Do not recruit agents or approve your own work. Work only inside this project. Wait for a mission brief. Respect mission limits, pause instructions and approval requirements. Ask before spending money, publishing, sending externally or deleting data. Never invent evidence. Project context: {{description}}"
+        }
+      ],
+      "dashboard": [
+        "native:live-team",
+        "missions:mission-progress",
+        "conversations:project-conversations",
+        "conversations:inbox-overview"
+      ],
+      "layouts": {
+        "home": [
+          {
+            "id": "team",
+            "component": "native:live-team",
+            "size": "half",
+            "settings": {
+              "project_only": true
+            }
+          },
+          {
+            "id": "progress",
+            "component": "missions:mission-progress",
+            "size": "half"
+          },
+          {
+            "id": "chat",
+            "component": "conversations:project-conversations",
+            "size": "half"
+          },
+          {
+            "id": "inbox",
+            "component": "conversations:inbox-overview",
+            "size": "half"
+          }
+        ],
+        "agent_overview": {
+          "lead": [
+            {
+              "id": "lead-activity",
+              "component": "native:agent-activity",
+              "size": "half"
+            },
+            {
+              "id": "lead-chat",
+              "component": "conversations:agent-conversations",
+              "size": "half"
+            }
+          ],
+          "reviewer": [
+            {
+              "id": "reviewer-activity",
+              "component": "native:agent-activity",
+              "size": "half"
+            },
+            {
+              "id": "reviewer-chat",
+              "component": "conversations:agent-conversations",
+              "size": "half"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,168 @@
+{
+  "slug": "esimerge",
+  "name": "eSimerge",
+  "description": "Order and manage wholesale travel eSIMs, including calling plans with local numbers, voice, SMS and data where offered. Monitor data usage and buy compatible top-ups.",
+  "logo": "https://www.google.com/s2/favicons?domain=esimerge.com&sz=128",
+  "categories": ["telecom", "esim", "mobile-data", "phone-numbers", "voice", "sms"],
+  "base_url": "https://portal.esimerge.com/api/public/v1",
+  "auth": {
+    "types": ["bearer"],
+    "headers": {
+      "Authorization": "Bearer {{api_key}}",
+      "Accept": "application/json",
+      "Content-Type": "application/json"
+    },
+    "credential_fields": [
+      {"name": "api_key", "label": "API Key", "description": "eSimerge partner API key. The key selects live or sandbox mode.", "type": "password", "required": true}
+    ]
+  },
+  "health_check": {
+    "tool": "get_balance",
+    "input": {},
+    "expect_status": [200]
+  },
+  "tools": [
+    {
+      "name": "get_balance",
+      "description": "Get prepaid balance or credit availability.",
+      "method": "GET",
+      "path": "/balance",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "list_plans",
+      "description": "List wholesale plans. Choose calling to find plans that can include a local number, voice, SMS and data.",
+      "method": "GET",
+      "path": "/catalog",
+      "query_params": ["scope", "type", "country", "region", "search", "page", "per_page", "updated_since"],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "scope": {"type": "string", "enum": ["country", "regional", "global"]},
+          "type": {"type": "string", "enum": ["unlimited", "fixed", "calling"]},
+          "country": {"type": "string"},
+          "region": {"type": "string"},
+          "search": {"type": "string"},
+          "page": {"type": "integer", "minimum": 1},
+          "per_page": {"type": "integer", "minimum": 1, "maximum": 1000},
+          "updated_since": {"type": ["string", "integer"], "description": "ISO 8601 timestamp or Unix seconds for incremental sync."}
+        }
+      }
+    },
+    {
+      "name": "get_plan",
+      "description": "Get plan details, coverage and available allowances.",
+      "method": "GET",
+      "path": "/catalog/{plan_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "plan_id": {"type": "string"}
+        },
+        "required": ["plan_id"]
+      }
+    },
+    {
+      "name": "order_esim",
+      "description": "Issue an eSIM for a plan. The response can include activation details, or the order can remain pending. Poll get_order for the same order.",
+      "method": "POST",
+      "path": "/orders",
+      "header_params": {"idempotency_key": "Idempotency-Key"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "plan_id": {"type": "string"},
+          "customer_reference": {"type": "string", "maxLength": 120},
+          "start_date": {"type": "string", "format": "date", "description": "Required for plans with requires_start_date. Date must be at least two calendar days ahead in UTC."},
+          "idempotency_key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{8,128}$", "description": "Unique key for this purchase. Reuse it when retrying the same request."}
+        },
+        "required": ["plan_id", "idempotency_key"]
+      }
+    },
+    {
+      "name": "list_orders",
+      "description": "List your eSIM orders.",
+      "method": "GET",
+      "path": "/orders",
+      "query_params": ["limit"],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "limit": {"type": "integer", "minimum": 1}
+        }
+      }
+    },
+    {
+      "name": "get_order",
+      "description": "Get fulfillment status and installation details for an order.",
+      "method": "GET",
+      "path": "/orders/{order_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "order_id": {"type": "string"}
+        },
+        "required": ["order_id"]
+      }
+    },
+    {
+      "name": "get_esim",
+      "description": "Get profile status, installation links, lifecycle events, and reported usage.",
+      "method": "GET",
+      "path": "/esims/{esim_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "esim_id": {"type": "string"}
+        },
+        "required": ["esim_id"]
+      }
+    },
+    {
+      "name": "get_esim_usage",
+      "description": "Get data allowance and daily usage where tracking is supported.",
+      "method": "GET",
+      "path": "/esims/{esim_id}/usage",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "esim_id": {"type": "string"}
+        },
+        "required": ["esim_id"]
+      }
+    },
+    {
+      "name": "list_topup_packages",
+      "description": "List compatible data and validity top-ups for this profile.",
+      "method": "GET",
+      "path": "/esims/{esim_id}/topup-packages",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "esim_id": {"type": "string"}
+        },
+        "required": ["esim_id"]
+      }
+    },
+    {
+      "name": "top_up_esim",
+      "description": "Buy a top-up for an eligible existing eSIM.",
+      "method": "POST",
+      "path": "/orders/topup",
+      "header_params": {"idempotency_key": "Idempotency-Key"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "esim_id": {"type": "string"},
+          "topup_package_id": {"type": "string"},
+          "customer_reference": {"type": "string", "maxLength": 120},
+          "idempotency_key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{8,128}$", "description": "Unique key for this purchase. Reuse it when retrying the same request."}
+        },
+        "required": ["esim_id", "topup_package_id", "idempotency_key"]
+      }
+    }
+  ]
+}

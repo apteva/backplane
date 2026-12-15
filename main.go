@@ -146,6 +146,11 @@ type Server struct {
 	proxyTelemetryOnce      sync.Once
 	proxyTelemetryCollector *proxyTelemetryCollector
 	broadcaster             *TelemetryBroadcaster
+	activityWipeMu          sync.RWMutex
+	activityWipedAt         time.Time
+	activityOnce            sync.Once
+	activityBus             *TelemetryBroadcaster
+	activityWriter          *activityWriter
 	setupToken              string // one-time token for first registration (empty after use)
 	regMode                 string // "open", "locked", "setup" — controls registration
 	instanceSecret          string // shared secret for MCP and telemetry auth
@@ -560,7 +565,7 @@ func main() {
 		// Embedded snapshot — the canonical source for prod releases.
 		// LoadFromFS returns (count, error). Empty embed dir is fine
 		// (count=0 falls through), missing dir is an error we ignore.
-		if n, _ := catalog.LoadFromFS(integrationsCatalogEmbeddedFS); n > 0 {
+		if n, _ := catalog.LoadFromFSOnDemand(integrationsCatalogEmbeddedFS); n > 0 {
 			source = "embedded (binary)"
 		}
 	}
@@ -664,6 +669,8 @@ func main() {
 		environments:   NewEnvironmentManager(environmentDataRoot(dataDir)),
 		geoCountry:     newManagedGeoCountryLookup(dataDir),
 	}
+	s.activityWriter = s.startActivityWriter()
+	defer s.activityWriter.close()
 	if os.Getenv("APTEVA_CLONE_QUARANTINE") != "1" {
 		if audit, err := openSecurityAuditLog(filepath.Join(dataDir, "security"), securityAuditOptionsFromEnv()); err != nil {
 			// Never fail closed on boot for this, but make the gap loud: the
@@ -712,6 +719,7 @@ func main() {
 	if !quarantined {
 		go s.platformStatus.Run()
 		go s.startTelemetryRetention()
+		go s.startAgentPauseKeeper()
 		go s.startDelegatedAPIKeyRetention()
 		go s.startWorkspaceLifecycle()
 	}
@@ -1524,6 +1532,13 @@ func main() {
 		// /instances/:id/memory-settings — the agent's memory level.
 		if strings.HasSuffix(path, "/memory-settings") {
 			s.handleAgentMemorySettings(w, r)
+			return
+		}
+
+		// /instances/:id/pause and /resume — a lasting state the server
+		// stores and keeps applied; see agent_pause.go.
+		if path == agentIDPart+"/pause" || path == agentIDPart+"/resume" {
+			s.handleAgentPause(w, r, agentID, path == agentIDPart+"/resume")
 			return
 		}
 

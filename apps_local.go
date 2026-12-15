@@ -111,6 +111,7 @@ func signalLocalProc(pid int, sig syscall.Signal) error {
 //     first (retry-on-error, dep recursion, accidental double-call).
 type LocalSupervisor struct {
 	cacheDir string
+	diskFree func(string) (int64, error)
 	// Configured at construction, before installs can run. Persistence must
 	// succeed before an exclusive cutover makes the old route unavailable.
 	beforeExclusiveStop func(installID int64) error
@@ -472,6 +473,9 @@ func (sup *LocalSupervisor) fetchBinary(name, version, url string) (string, erro
 		// force re-download.
 		return bin, nil
 	}
+	if err := sup.checkSpace(dir, appDiskReserve+1); err != nil {
+		return "", err
+	}
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return "", err
 	}
@@ -502,21 +506,24 @@ func (sup *LocalSupervisor) fetchBinary(name, version, url string) (string, erro
 		src = resp.Body
 	}
 	defer src.Close()
-	tmp := bin + ".part"
-	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0755)
+	out, err := os.CreateTemp(dir, ".bin-*.part")
 	if err != nil {
 		return "", err
 	}
-	if _, err := io.Copy(out, src); err != nil {
-		out.Close()
-		os.Remove(tmp)
-		return "", fmt.Errorf("download body: %w", err)
+	tmp := out.Name()
+	defer os.Remove(tmp)
+	_, copyErr := io.Copy(&appDiskWriter{sup: sup, dir: dir, dst: out}, src)
+	closeErr := out.Close()
+	if copyErr != nil {
+		return "", fmt.Errorf("download body: %w", copyErr)
 	}
-	out.Close()
-	if err := os.Rename(tmp, bin); err != nil {
+	if closeErr != nil {
+		return "", closeErr
+	}
+	if err := os.Chmod(tmp, 0755); err != nil {
 		return "", err
 	}
-	if err := os.Chmod(bin, 0755); err != nil {
+	if err := os.Rename(tmp, bin); err != nil {
 		return "", err
 	}
 	return bin, nil

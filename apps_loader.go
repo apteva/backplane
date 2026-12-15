@@ -557,6 +557,7 @@ func (s *Server) handleAppProxy(w http.ResponseWriter, r *http.Request) {
 	// signedAgentID is the agent named by a server-signed app MCP URL; it is
 	// 0 for any other caller.
 	var signedAgentID int64
+	var activityTool string
 	if isAppMCPCall {
 		if r.URL.Query().Get("file_auth") != "" {
 			agentID, err := s.fileReferenceAgent(r)
@@ -575,6 +576,7 @@ func (s *Server) handleAppProxy(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if tool := peekMCPToolName(r); tool != "" {
+			activityTool = tool
 			noteAuditMCPTool(r, appName, tool, "")
 		}
 	}
@@ -603,6 +605,7 @@ func (s *Server) handleAppProxy(w http.ResponseWriter, r *http.Request) {
 		trustedProjectID = strings.TrimSpace(r.Header.Get("X-Apteva-Project-ID"))
 	}
 	r.Header.Del("X-Apteva-Project-ID")
+	r.Header.Del(sdk.HeaderActivityTrace)
 	if trustedProjectID != "" {
 		if requestedProjectID != "" && requestedProjectID != trustedProjectID {
 			http.Error(w, "project_id does not match delegated key project", http.StatusForbidden)
@@ -892,6 +895,28 @@ func (s *Server) handleAppProxy(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if isAppMCPCall && signedAgentID > 0 && effectiveProjectID != "" && !entry.Private {
+		if activityTool != "" {
+			// Provider call IDs can repeat across turns. Keep the tool's retry
+			// identity intact but give every invocation its own public trace.
+			trace := generateID()
+			r.Header.Set(sdk.HeaderActivityTrace, trace)
+			finish := s.beginActivity(effectiveProjectID, "tool.call", signedAgentID, 0, trace, sdk.NativeActivity{TargetInstallID: entry.InstallID, Operation: activityTool})
+			observed := &toolActivityResponse{}
+			defer func() { finish(observed.success()) }()
+			modify := proxy.ModifyResponse
+			proxy.ModifyResponse = func(resp *http.Response) error {
+				if err := modify(resp); err != nil {
+					return err
+				}
+				if resp.StatusCode/100 == 2 {
+					observed.ReadCloser = resp.Body
+					resp.Body = observed
+				}
+				return nil
+			}
+		}
+	}
 	configureAppClientIP(proxy, r, entry.Token)
 	s.serveObservedWebsocketProxy(proxy, clientWriter, r, websocketProxyMetadata{Proxy: "app", App: entry.AppName, InstallID: entry.InstallID})
 }

@@ -11,7 +11,9 @@ package main
 // encrypted blob).
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sort"
 	"strings"
@@ -257,36 +259,38 @@ func (s *Server) handleConnectionModels(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	models, err := s.runtimeCatalogModels(r.Context(), app, src, r.URL.Query().Get("refresh") == "1")
+	if err == errNoModelKey {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err != nil {
+		http.Error(w, "failed to fetch models: "+err.Error(), http.StatusBadGateway)
+		return
+	}
+	writeJSON(w, models)
+}
+
+var errNoModelKey = errors.New("connection has no API key to list models with")
+
+func (s *Server) runtimeCatalogModels(ctx context.Context, app *AppTemplate, src runtimeTemplateSources, refresh bool) ([]ModelInfo, error) {
 	if app.Runtime.ProviderKey == openAICodexAuthProvider {
 		accessToken, _ := lookupRuntimeRef("credentials.access_token", src)
 		accountID, _ := lookupRuntimeRef("credentials.account_id", src)
-		models, fetchErr := fetchCodexModelCatalog(r.Context(), accessToken, accountID,
-			r.URL.Query().Get("refresh") == "1")
-		if fetchErr != nil {
-			http.Error(w, "failed to fetch models: "+fetchErr.Error(), http.StatusBadGateway)
-			return
-		}
-		writeJSON(w, models)
-		return
+		return fetchCodexModelCatalog(ctx, accessToken, accountID,
+			refresh)
 	}
 	if app.Runtime.ProviderKey == claudeSubscriptionProviderKey {
-		writeJSON(w, s.claudeSubscriptionModelList(r.Context(), r.URL.Query().Get("refresh") == "1"))
-		return
+		return s.claudeSubscriptionModelList(ctx, refresh), nil
 	}
 	if app.Runtime.ProviderKey == integrationGrokBuildSlug {
-		models, fetchErr := fetchGrokBuildModelCatalog(r.Context(), map[string]string{
+		return fetchGrokBuildModelCatalog(ctx, map[string]string{
 			"access_token":  stringValue(src.credentials["access_token"]),
 			"account_id":    stringValue(src.credentials["account_id"]),
 			"account_email": stringValue(src.credentials["account_email"]),
 			"user_id":       stringValue(src.credentials["user_id"]),
 			"principal_id":  stringValue(src.credentials["principal_id"]),
-		}, r.URL.Query().Get("refresh") == "1")
-		if fetchErr != nil {
-			http.Error(w, "failed to fetch models: "+fetchErr.Error(), http.StatusBadGateway)
-			return
-		}
-		writeJSON(w, models)
-		return
+		}, refresh)
 	}
 
 	env := renderRuntimeEnv(app.Runtime, src)
@@ -298,15 +302,9 @@ func (s *Server) handleConnectionModels(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	if apiKey == "" {
-		http.Error(w, "connection has no API key to list models with", http.StatusBadRequest)
-		return
+		return nil, errNoModelKey
 	}
-	models, err := fetchRuntimeModels(app.Runtime, apiKey, runtimeModelsBaseURL(app.Runtime, src), r.URL.Query().Get("refresh") == "1")
-	if err != nil {
-		http.Error(w, "failed to fetch models: "+err.Error(), http.StatusBadGateway)
-		return
-	}
-	writeJSON(w, models)
+	return fetchRuntimeModels(app.Runtime, apiKey, runtimeModelsBaseURL(app.Runtime, src), refresh)
 }
 
 // handleConnectionUsage — GET /api/connections/:id/usage[?refresh=1]

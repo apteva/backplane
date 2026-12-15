@@ -39,8 +39,8 @@ const (
 	// threadRetryWindow bounds how far apart two llm.start events of one turn
 	// can be. Core retries a failed request within the same iteration; a later
 	// start, or one from another iteration, is a new turn.
-	threadRetryWindow = 10 * time.Minute
-	threadMessageTextBytes     = 4 << 10
+	threadRetryWindow      = 10 * time.Minute
+	threadMessageTextBytes = 4 << 10
 )
 
 // coreThreadRow is the subset of Core's GET /threads entry the server reads.
@@ -746,6 +746,7 @@ func threadActivityFingerprint(agentID int64, threadID, projection string) strin
 }
 
 var threadStartTypes = []string{"llm.start", "tool.call", "thread.message", "thread.done"}
+
 // threadFollowTypes are read after a page's starts to close them. thread.done
 // and the incarnation starts (thread.spawn, worker.created) close steps a
 // thread left open when it ended or was started again.
@@ -989,8 +990,8 @@ func buildThreadSteps(starts, follow []threadEventRow, childBySpan map[string]st
 		keep bool
 	}
 	var steps []*built
-	openModel := map[string]*built{}         // thread -> open turn (nil step = an older page's turn)
-	openModelSince := map[string]time.Time{} // first start of the open retry chain
+	openModel := map[string]*built{}              // thread -> open turn (nil step = an older page's turn)
+	openModelSince := map[string]time.Time{}      // first start of the open retry chain
 	openModelStart := map[string]threadEventRow{} // newest llm.start of the open turn
 	openTools := map[string]*built{}
 	arguments := map[string]threadEventRow{}

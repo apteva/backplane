@@ -25,6 +25,10 @@ type helperBrokerFixture struct {
 }
 
 func newHelperBrokerFixture(t *testing.T) *helperBrokerFixture {
+	return helperBrokerProject(t, true)
+}
+
+func helperBrokerProject(t *testing.T, withTickets bool) *helperBrokerFixture {
 	t.Helper()
 	s, user, project := newAppProxyProjectUser(t, ProjectEditor)
 	s.instanceSecret = "helper-broker-fixture-secret-32bytes"
@@ -73,6 +77,9 @@ func newHelperBrokerFixture(t *testing.T) *helperBrokerFixture {
 	s.installedApps.Add(&InstalledApp{InstallID: conv, AppName: "conversations", SidecarURL: sidecar.URL})
 	if _, err = s.store.BindAgentThreadScope(agent.ID, f.thread, project, conv); err != nil {
 		t.Fatal(err)
+	}
+	if !withTickets {
+		return f
 	}
 	f.install = seedAppWithTools(t, s, "tickets", project, []string{"tickets_list"})
 	s.installedApps.Add(&InstalledApp{InstallID: f.install, AppName: "tickets", ProjectID: project, SidecarURL: sidecar.URL, Manifest: sdk.Manifest{Provides: sdk.Provides{MCPTools: []sdk.MCPToolSpec{{Name: "tickets_list"}}}}})
@@ -252,7 +259,7 @@ type helperWideApp struct {
 
 func addHelperWideApp(t *testing.T, f *helperBrokerFixture) *helperWideApp {
 	t.Helper()
-	app := &helperWideApp{names: []string{"workspace_preview_start", "workspace_preview_get", "workspace_preview_logs", "workspace_preview_stop", "workspaces_create", "workspaces_list", "workspaces_get"}}
+	app := &helperWideApp{names: []string{"workspace_preview_start", "workspace_preview_get", "workspace_preview_logs", "workspace_preview_stop", "workspaces_create", "workspaces_list", "workspaces_get", "workspace_file_write"}}
 	for i := 0; i < 23; i++ {
 		app.names = append(app.names, "workspace_extra_"+itoa64(int64(i)))
 	}
@@ -295,7 +302,9 @@ func addHelperWideApp(t *testing.T, f *helperBrokerFixture) *helperWideApp {
 }
 
 type helperSearchReply struct {
-	Apps []struct {
+	Discovery   map[string]any `json:"discovery"`
+	Unavailable []string       `json:"unavailable_apps"`
+	Apps        []struct {
 		App       string `json:"app"`
 		ToolCount int    `json:"tool_count"`
 		Tools     []struct {

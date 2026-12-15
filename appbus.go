@@ -53,15 +53,16 @@ import (
 
 // AppEvent — one entry on the bus.
 type AppEvent struct {
-	deliveryID string
-	Durable    bool            `json:"-"`
-	Topic      string          `json:"topic"`
-	App        string          `json:"app"`
-	ProjectID  string          `json:"project_id"`
-	InstallID  int64           `json:"install_id"`
-	Seq        uint64          `json:"seq"`
-	Time       time.Time       `json:"time"`
-	Data       json.RawMessage `json:"data"`
+	activityTrace string
+	deliveryID    string
+	Durable       bool            `json:"-"`
+	Topic         string          `json:"topic"`
+	App           string          `json:"app"`
+	ProjectID     string          `json:"project_id"`
+	InstallID     int64           `json:"install_id"`
+	Seq           uint64          `json:"seq"`
+	Time          time.Time       `json:"time"`
+	Data          json.RawMessage `json:"data"`
 }
 
 // busKey identifies a single (app, project) channel. Used for the

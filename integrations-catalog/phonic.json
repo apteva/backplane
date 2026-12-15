@@ -1,0 +1,383 @@
+{
+  "slug": "phonic",
+  "name": "Phonic",
+  "description": "Manage speech-to-speech agents, voices, calls, SIP and conversation history. Stream conversations through the Phonic WebSocket API.",
+  "logo": "https://www.google.com/s2/favicons?domain=phonic.ai&sz=128",
+  "categories": [
+    "ai",
+    "voice",
+    "realtime"
+  ],
+  "base_url": "https://api.phonic.ai/v1",
+  "auth": {
+    "types": [
+      "api_key"
+    ],
+    "headers": {
+      "Authorization": "Bearer {{api_key}}"
+    },
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API key",
+        "type": "password",
+        "required": true
+      }
+    ]
+  },
+  "tools": [
+    {
+      "name": "list_agents",
+      "description": "List agents in a project.",
+      "method": "GET",
+      "path": "/agents",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_agent",
+      "description": "Get agent configuration by name or ID.",
+      "method": "GET",
+      "path": "/agents/{nameOrId}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "nameOrId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "nameOrId"
+        ]
+      }
+    },
+    {
+      "name": "create_agent",
+      "description": "Create a voice agent. Use custom phone numbers for configured SIP trunks.",
+      "method": "POST",
+      "path": "/agents",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "phone_number": {
+            "type": "string"
+          },
+          "custom_phone_numbers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "voice_id": {
+            "type": "string"
+          },
+          "system_prompt": {
+            "type": "string"
+          },
+          "welcome_message": {
+            "type": "string"
+          },
+          "default_language": {
+            "type": "string"
+          },
+          "additional_languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "max_conversation_duration_sec": {
+            "type": "integer"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "update_agent",
+      "description": "Update fields on an existing voice agent.",
+      "method": "PATCH",
+      "path": "/agents/{nameOrId}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "nameOrId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "phone_number": {
+            "type": "string"
+          },
+          "custom_phone_numbers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "voice_id": {
+            "type": "string"
+          },
+          "system_prompt": {
+            "type": "string"
+          },
+          "welcome_message": {
+            "type": "string"
+          },
+          "default_language": {
+            "type": "string"
+          },
+          "additional_languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "max_conversation_duration_sec": {
+            "type": "integer"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "nameOrId"
+        ]
+      }
+    },
+    {
+      "name": "list_voices",
+      "description": "List available voice IDs by optional speech model.",
+      "method": "GET",
+      "path": "/voices",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "list_conversations",
+      "description": "List conversations by project, external ID and cursor.",
+      "method": "GET",
+      "path": "/conversations",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "external_id": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_conversation",
+      "description": "Get a conversation, including available transcripts.",
+      "method": "GET",
+      "path": "/conversations/{id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "outbound_call",
+      "description": "Place an outbound phone call. Set dry_run to validate only. Supply agent or inline parameters in config.",
+      "method": "POST",
+      "path": "/conversations/outbound_call",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "to_phone_number": {
+            "type": "string"
+          },
+          "config": {
+            "type": "object"
+          },
+          "dry_run": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "to_phone_number"
+        ]
+      }
+    },
+    {
+      "name": "outbound_sip_call",
+      "description": "Place a call using a configured SIP trunk. Set dry_run to validate only.",
+      "method": "POST",
+      "path": "/conversations/sip/outbound_call",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "from_phone_number": {
+            "type": "string"
+          },
+          "to_phone_number": {
+            "type": "string"
+          },
+          "from_display_name": {
+            "type": "string"
+          },
+          "config": {
+            "type": "object"
+          },
+          "sip": {
+            "type": "object"
+          },
+          "dry_run": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "from_phone_number",
+          "to_phone_number"
+        ]
+      }
+    },
+    {
+      "name": "cancel_conversation",
+      "description": "Cancel a conversation by ID.",
+      "method": "POST",
+      "path": "/conversations/{id}/cancel",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "create_response",
+      "description": "Generate a response from conversation input and a system prompt.",
+      "method": "POST",
+      "path": "/responses",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "system_prompt": {
+            "type": "string"
+          },
+          "input": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "voice_id": {
+            "type": "string"
+          },
+          "default_language": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "system_prompt",
+          "input"
+        ]
+      }
+    }
+  ],
+  "health_check": {
+    "tool": "list_agents"
+  },
+  "runtime": {
+    "role": "realtime",
+    "provider_key": "phonic-realtime",
+    "env": {
+      "PHONIC_API_KEY": "{{credentials.api_key}}"
+    },
+    "realtime": {
+      "provider_key": "phonic-realtime",
+      "default_model": "phonic-1.1",
+      "models": [
+        {
+          "id": "phonic-1.1",
+          "name": "Phonic 1.1",
+          "available": true,
+          "default_voice": "sabrina"
+        }
+      ],
+      "voices": []
+    }
+  }
+}

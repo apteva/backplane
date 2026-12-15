@@ -1490,7 +1490,7 @@
     },
     {
       "name": "facebook_send_message",
-      "description": "Send a Messenger reply from a Facebook Page. Calls POST /{pageId}/messages with recipient={id:PSID}, message={text}, and messaging_type=RESPONSE by default. Requires a user-initiated conversation and the normal Messenger response window unless an approved tag/use case applies.",
+      "description": "Send a Messenger reply from a Facebook Page. Calls POST /{pageId}/messages with recipient={id:PSID} and either message={text} or message={attachment:{type,payload:{url}}}. Supported attachment types are image, video, audio, and file. Requires a user-initiated conversation and the normal Messenger response window unless an approved tag/use case applies.",
       "method": "POST",
       "path": "/{pageId}/messages",
       "input_schema": {
@@ -1515,11 +1515,46 @@
           },
           "message": {
             "type": "object",
-            "description": "Message payload, usually {text}.",
+            "description": "Message payload. Use either {text} or {attachment:{type,payload:{url,is_reusable?}}}.",
             "properties": {
               "text": {
                 "type": "string",
                 "description": "Message text."
+              },
+              "attachment": {
+                "type": "object",
+                "description": "Publicly accessible media attachment.",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "image",
+                      "video",
+                      "audio",
+                      "file"
+                    ]
+                  },
+                  "payload": {
+                    "type": "object",
+                    "properties": {
+                      "url": {
+                        "type": "string",
+                        "description": "Publicly accessible HTTPS media URL."
+                      },
+                      "is_reusable": {
+                        "type": "boolean",
+                        "default": false
+                      }
+                    },
+                    "required": [
+                      "url"
+                    ]
+                  }
+                },
+                "required": [
+                  "type",
+                  "payload"
+                ]
               }
             }
           },

@@ -58,6 +58,7 @@ func readOnlyAPIRequestAllowed(r *http.Request) bool {
 	case "/auth/me", "/auth/keys", "/auth/onboarding/status",
 		"/projects", "/agents", "/instances",
 		"/telemetry", "/telemetry/timeline", "/telemetry/stats",
+		"/telemetry/activity", "/telemetry/activity/snapshots",
 		"/telemetry/project-activity", "/telemetry/agents-last-active", "/telemetry/project-stats",
 		"/telemetry/project-timeline", "/telemetry/project-tools", "/telemetry/stream", "/telemetry/usage",
 		"/settings/server", "/settings/new-agent-provider":
@@ -106,7 +107,7 @@ func readOnlyAgentConfig(config map[string]any) map[string]any {
 	out := map[string]any{}
 	for _, key := range []string{
 		"directive", "mode", "proactivity", "model", "provider", "default_provider",
-		"rate", "temperature", "max_tokens", "context_size", "reasoning_effort",
+		"rate", "temperature", "max_tokens", "context_size", "reasoning_effort", "reasoning",
 		"background_memory_enabled", "realtime_enabled",
 	} {
 		switch value := config[key].(type) {

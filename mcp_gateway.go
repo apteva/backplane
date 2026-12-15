@@ -32,32 +32,13 @@ type toolDef struct {
 	Annotations map[string]any `json:"annotations,omitempty"`
 }
 
-// runMCPGateway runs the server as a stdio MCP server exposing management tools.
-func runMCPGateway(dbPath string, userID int64, secret []byte) error {
-	store, err := NewStore(dbPath)
-	if err != nil {
-		return fmt.Errorf("open db: %w", err)
-	}
-	defer store.Close()
-	instanceSecret := loadOrMintInstanceSecret(store)
-
-	// Load app catalog
-	catalog := loadCatalogForSubprocess()
-
-	// Project scoping — instance's project_id is passed via env
-	projectID := os.Getenv("PROJECT_ID")
-
-	serverAPI := newGatewayAPIClient(userID)
-
-	// The server binary path (for stdio server configs)
-	selfPath, _ := os.Executable()
-	_ = selfPath // used for stdio MCP servers
-
+func gatewayToolDefinitions() []toolDef {
 	readOnly := map[string]any{"readOnlyHint": true}
 	monitorParams := func(extra map[string]toolParam) map[string]toolParam {
 		params := map[string]toolParam{
 			"project_id": {Type: "string", Description: "Optional Apteva project ID. Defaults to the current project."},
 			"agent_id":   {Type: "integer", Description: "Optional agent ID; omit for every agent in the project."},
+			"label":      {Type: "string", Description: "Optional label filter, key or key=value: only agents carrying it."},
 			"period":     {Type: "string", Description: "1h, 24h, 7d, 30d or 90d ending now."},
 			"from":       {Type: "string", Description: "Start date YYYY-MM-DD, inclusive, in tz. Replaces period."},
 			"to":         {Type: "string", Description: "End date YYYY-MM-DD, inclusive, in tz. Defaults to from."},
@@ -76,13 +57,15 @@ func runMCPGateway(dbPath string, userID int64, secret []byte) error {
 		{Name: "setup_preview", Description: "Preview a workspace setup without creating anything. Inspect existing agents/apps first and show the proposed setup and missing connections to the user.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"project_id": {Type: "string", Description: "Workspace project ID from the conversation context"}, "preset_id": {Type: "string", Description: "Selected preset ID, or omit to recommend one"}, "category": {Type: "string", Description: "personal, business, work or development"}, "interface_level": {Type: "string", Description: "Optional interface recommendation override: personal (focused), business (workspace), developer (advanced). Presentation only."}, "description": {Type: "string", Description: "What the user wants this setup to do"}}, Required: []string{"project_id", "description"}}},
 		{Name: "setup_apply", Description: "Apply the workspace preset the user agreed to after preview. Uses the same provisioning as the dashboard, reuses existing agents and reports partial failures. Check warnings and agent status; do not claim success when work remains.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"project_id": {Type: "string", Description: "Workspace project ID"}, "preset_id": {Type: "string", Description: "Agreed preset ID"}, "interface_level": {Type: "string", Description: "Agreed interface override: personal, business or developer. Saved for onboarding review; does not change existing preferences."}, "description": {Type: "string", Description: "Agreed setup purpose"}}, Required: []string{"project_id", "preset_id", "description"}}},
 		// Agents
-		{Name: "agents_list", Description: "List compact Apteva agent summaries visible to this user. Results are searchable and paginated and default to the current project.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"project_id": {Type: "string", Description: "Optional Apteva project ID. Defaults to the current project."}, "query": {Type: "string", Description: "Optional name/status search"}, "limit": {Type: "integer", Description: "Page size, default 20 and maximum 100"}, "offset": {Type: "integer", Description: "Zero-based page offset"}}}},
+		{Name: "agents_list", Description: "List compact Apteva agent summaries visible to this user, each with its labels, whether it is paused, and its origin (who created it). Results are searchable and paginated and default to the current project.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"project_id": {Type: "string", Description: "Optional Apteva project ID. Defaults to the current project."}, "query": {Type: "string", Description: "Optional name/status search"}, "label": {Type: "string", Description: "Optional label filter, key or key=value: only agents carrying it"}, "limit": {Type: "integer", Description: "Page size, default 20 and maximum 100"}, "offset": {Type: "integer", Description: "Zero-based page offset"}}}},
 		{Name: "agents_get", Description: "Get one Apteva agent with its provider, model, actual attached apps and MCP identities, and which Apteva Server tools it may use (capabilities.apteva_server_tools), without exposing runtime credentials. Long directives are returned in chunks.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"id": {Type: "integer", Description: "Agent ID"}, "directive_offset": {Type: "integer", Description: "Byte offset for the directive chunk"}, "directive_limit": {Type: "integer", Description: "Directive bytes to return, maximum 8000"}}, Required: []string{"id"}}},
-		{Name: "agents_create", Description: "Create an idempotent project agent and return a compact receipt with its project. List agents first and reuse a stable idempotency_key. Set its LLM with provider and model from agents_models. Pass template_id to create it from a saved agent template: omitted directive and mode come from the template, and the agent receives the template's later versions.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"name": {Type: "string", Description: "Agent name"}, "directive": {Type: "string", Description: "Structured agent instructions; required unless template_id is given"}, "template_id": {Type: "string", Description: "Agent template to create from (agent_templates_list)"}, "template_version": {Type: "integer", Description: "Pin the agent to this template version instead of following the latest"}, "follow_template": {Type: "boolean", Description: "Receive later template versions; defaults to true for your own templates and false for built-in ones"}, "idempotency_key": {Type: "string", Description: "Stable key for this logical agent"}, "mode": {Type: "string", Description: "autonomous, cautious, or learn"}, "proactivity": {Type: "integer", Description: "Agent-wide initiative from 0 to 100: how much work the agent starts on its own beyond what it is asked. Defaults to 25. Never grants permissions or skips approvals"}, "project_id": {Type: "string", Description: "Project to create the agent in; defaults to the current project. Required when there is no current project, unless global is true"}, "global": {Type: "boolean", Description: "Create the agent outside every project. Only when explicitly true and intended; it will not appear in any project"}, "provider": {Type: "string", Description: "Exact provider value from agents_models; defaults to the project's provider for new agents"}, "model": {Type: "string", Description: "Model id from agents_models for provider; omit or leave empty for the provider's default model. Requires provider"}, "start": {Type: "boolean", Description: "Start immediately; defaults true"}, "include_channels": {Type: "boolean", Description: "Attach legacy channel MCPs"}, "unconscious": {Type: "boolean", Description: "Older switch for the background learner; prefer memory_level"}, "memory_level": {Type: "string", Description: "How the agent remembers: off, notes (saves and searches its own notes), notes+flush (also saves lasting facts when context is compacted; the usual choice), retrieval (also stores conversation passages; needs embeddings), learning (also runs a background learner thread)"}, "config": {Type: "object", Description: "Optional advanced agent settings. Provider, model, mode and proactivity belong at the top level"}, "use_default_apps": {Type: "boolean", Description: "Attach default project apps; defaults true"}, "bound_app_install_ids": {Type: "array", Description: "Exact installed-app selection", Items: &toolParam{Type: "integer"}}, "bound_connection_ids": {Type: "array", Description: "Integration connection IDs to attach", Items: &toolParam{Type: "integer"}}}, Required: []string{"name"}}},
-		{Name: "agents_update", Description: "Update agent metadata, settings or actual capabilities. Use top-level bound_app_install_ids from apps_list to attach app tools, including coordination apps plus domain apps, and bound_connection_ids to attach integration connections; never place attachment IDs in config. Set the LLM with top-level provider and model from agents_models; the receipt says whether a running agent was restarted. Set apteva_server_tools to change which Apteva Server tools the agent may use; agents_get shows the current set under capabilities. Returns verified current capabilities. Does not start a stopped agent.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"id": {Type: "integer", Description: "Agent ID"}, "name": {Type: "string", Description: "New display name"}, "apteva_server_tools": {Type: "array", Description: `Apteva Server tools the agent may use: tool names such as agents_update or agents_start, or ["all"] to remove the limit. Replaces the current set; include the tools it already has to keep them. Only for an agent with Apteva Server tools attached.`, Items: &toolParam{Type: "string"}}, "directive": {Type: "string", Description: "Replacement directive"}, "directive_edit_mode": {Type: "string", Description: "section_append, section_replace, section_replace_line, or section_remove_line"}, "directive_section": {Type: "string", Description: "Markdown section name"}, "directive_match": {Type: "string", Description: "Line substring for line edits"}, "directive_content": {Type: "string", Description: "Section or replacement content"}, "directive_edits": {Type: "array", Description: "Ordered directive section edits", Items: &toolParam{Type: "object"}}, "mode": {Type: "string", Description: "autonomous, cautious, or learn"}, "proactivity": {Type: "integer", Description: "Agent-wide initiative from 0 to 100: how much work the agent starts on its own beyond what it is asked. Never grants permissions or skips approvals"}, "provider": {Type: "string", Description: "Exact provider value from agents_models. Becomes the agent's default provider."}, "model": {Type: "string", Description: "Model id from agents_models for the provider (the agent's current provider when provider is omitted). Must be one of that provider's listed ids. Empty string returns to the provider's default model."}, "config": {Type: "object", Description: "Advanced runtime settings, merged into the saved settings. Attachment selectors, provider, model, mode and proactivity belong at the top level"}, "bound_app_install_ids": {Type: "array", Description: "App installation IDs from apps_list. Resolves to real MCP attachments. Defaults to additive add when only app IDs are supplied.", Items: &toolParam{Type: "integer"}}, "bound_connection_ids": {Type: "array", Description: "Integration connection IDs to attach or remove; each resolves to the connection's MCP server, created on first attach. Defaults to additive add when supplied without mcp_server_ids.", Items: &toolParam{Type: "integer"}}, "mcp_server_ids": {Type: "array", Description: "MCP server IDs from list_mcp_servers", Items: &toolParam{Type: "integer"}}, "mcp_action": {Type: "string", Description: "add, remove, or set for the combined app/connection/MCP selection. Defaults to add for app or connection selection; legacy mcp_server_ids defaults to set. Use add to preserve other capabilities"}}, Required: []string{"id"}}},
+		{Name: "agents_create", Description: "Create an idempotent project agent and return a compact receipt with its project. List agents first and reuse a stable idempotency_key. Set its LLM with provider and model from agents_models. Pass template_id to create it from a saved agent template: omitted directive and mode come from the template, and the agent receives the template's later versions.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"labels": {Type: "object", Description: "Optional free-form tags as an object of up to 8 key/value pairs, for example {\"group\":\"launch\"}. Monitoring, pause and stop tools can target agents by label."}, "name": {Type: "string", Description: "Agent name"}, "directive": {Type: "string", Description: "Structured agent instructions; required unless template_id is given"}, "template_id": {Type: "string", Description: "Agent template to create from (agent_templates_list)"}, "template_version": {Type: "integer", Description: "Pin the agent to this template version instead of following the latest"}, "follow_template": {Type: "boolean", Description: "Receive later template versions; defaults to true for your own templates and false for built-in ones"}, "idempotency_key": {Type: "string", Description: "Stable key for this logical agent"}, "mode": {Type: "string", Description: "autonomous, cautious, or learn"}, "proactivity": {Type: "integer", Description: "Agent-wide initiative from 0 to 100: how much work the agent starts on its own beyond what it is asked. Defaults to 25. Never grants permissions or skips approvals"}, "project_id": {Type: "string", Description: "Project to create the agent in; defaults to the current project. Required when there is no current project, unless global is true"}, "global": {Type: "boolean", Description: "Create the agent outside every project. Only when explicitly true and intended; it will not appear in any project"}, "provider": {Type: "string", Description: "Exact provider value from agents_models; defaults to the project's provider for new agents"}, "reasoning": {Type: "string", Description: "Optional reasoning effort. Omit to keep the current setting (new agents use auto). Use auto to let the agent decide, or an effort from agents_models capabilities.supported_reasoning_levels."}, "model": {Type: "string", Description: "Model id from agents_models for provider; omit or leave empty for the provider's default model. Requires provider"}, "start": {Type: "boolean", Description: "Start immediately; defaults true"}, "include_channels": {Type: "boolean", Description: "Attach legacy channel MCPs"}, "unconscious": {Type: "boolean", Description: "Older switch for the background learner; prefer memory_level"}, "memory_level": {Type: "string", Description: "How the agent remembers: off, notes (saves and searches its own notes), notes+flush (also saves lasting facts when context is compacted; the usual choice), retrieval (also stores conversation passages; needs embeddings), learning (also runs a background learner thread)"}, "config": {Type: "object", Description: "Optional advanced agent settings. Provider, model, reasoning, mode and proactivity belong at the top level"}, "use_default_apps": {Type: "boolean", Description: "Attach default project apps; defaults true"}, "bound_app_install_ids": {Type: "array", Description: "Exact installed-app selection", Items: &toolParam{Type: "integer"}}, "bound_connection_ids": {Type: "array", Description: "Integration connection IDs to attach", Items: &toolParam{Type: "integer"}}}, Required: []string{"name"}}},
+		{Name: "agents_update", Description: "Update agent metadata, settings or actual capabilities. Use top-level bound_app_install_ids from apps_list to attach app tools, including coordination apps plus domain apps, and bound_connection_ids to attach integration connections; never place attachment IDs in config. Set the LLM with top-level provider and model from agents_models; the receipt says whether a running agent was restarted. Set apteva_server_tools to change which Apteva Server tools the agent may use; agents_get shows the current set under capabilities. Returns verified current capabilities. Does not start a stopped agent.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"labels": {Type: "object", Description: "Replace the agent's labels with this object of up to 8 key/value pairs; {} clears them."}, "id": {Type: "integer", Description: "Agent ID"}, "name": {Type: "string", Description: "New display name"}, "apteva_server_tools": {Type: "array", Description: `Apteva Server tools the agent may use: tool names such as agents_update or agents_start, or ["all"] to remove the limit. Replaces the current set; include the tools it already has to keep them. Only for an agent with Apteva Server tools attached.`, Items: &toolParam{Type: "string"}}, "directive": {Type: "string", Description: "Replacement directive"}, "directive_edit_mode": {Type: "string", Description: "section_append, section_replace, section_replace_line, or section_remove_line"}, "directive_section": {Type: "string", Description: "Markdown section name"}, "directive_match": {Type: "string", Description: "Line substring for line edits"}, "directive_content": {Type: "string", Description: "Section or replacement content"}, "directive_edits": {Type: "array", Description: "Ordered directive section edits", Items: &toolParam{Type: "object"}}, "mode": {Type: "string", Description: "autonomous, cautious, or learn"}, "proactivity": {Type: "integer", Description: "Agent-wide initiative from 0 to 100: how much work the agent starts on its own beyond what it is asked. Never grants permissions or skips approvals"}, "provider": {Type: "string", Description: "Exact provider value from agents_models. Becomes the agent's default provider."}, "reasoning": {Type: "string", Description: "Optional reasoning effort. Omit to keep the current setting (new agents use auto). Use auto to let the agent decide, or an effort from agents_models capabilities.supported_reasoning_levels."}, "model": {Type: "string", Description: "Model id from agents_models for the provider (the agent's current provider when provider is omitted). Must be one of that provider's listed ids. Empty string returns to the provider's default model."}, "config": {Type: "object", Description: "Advanced runtime settings, merged into the saved settings. Attachment selectors, provider, model, reasoning, mode and proactivity belong at the top level"}, "bound_app_install_ids": {Type: "array", Description: "App installation IDs from apps_list. Resolves to real MCP attachments. Defaults to additive add when only app IDs are supplied.", Items: &toolParam{Type: "integer"}}, "bound_connection_ids": {Type: "array", Description: "Integration connection IDs to attach or remove; each resolves to the connection's MCP server, created on first attach. Defaults to additive add when supplied without mcp_server_ids.", Items: &toolParam{Type: "integer"}}, "mcp_server_ids": {Type: "array", Description: "MCP server IDs from list_mcp_servers", Items: &toolParam{Type: "integer"}}, "mcp_action": {Type: "string", Description: "add, remove, or set for the combined app/connection/MCP selection. Defaults to add for app or connection selection; legacy mcp_server_ids defaults to set. Use add to preserve other capabilities"}}, Required: []string{"id"}}},
 		{Name: "agents_models", Annotations: readOnly, Description: "List the LLM providers agents in this project can use, with each provider's exact name and its model ids and display names. Lists stop at 100 models per provider; use query to search the rest. Use these values for agents_create and agents_update provider and model.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"project_id": {Type: "string", Description: "Optional Apteva project ID. Defaults to the current project."}, "provider": {Type: "string", Description: "Optional provider name to list only that provider"}, "query": {Type: "string", Description: "Optional model id or name search"}}}},
-		{Name: "agents_start", Description: "Start a stopped agent and return a compact status receipt.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"id": {Type: "integer", Description: "Agent ID"}}, Required: []string{"id"}}},
-		{Name: "agents_stop", Description: "Stop a running agent and return a compact status receipt.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"id": {Type: "integer", Description: "Agent ID"}}, Required: []string{"id"}}},
+		{Name: "agents_start", Description: "Start a stopped agent, or every agent carrying a label, and return a compact status receipt. A paused agent stays paused.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"id": {Type: "integer", Description: "Agent ID. Pass id or label."}, "label": {Type: "string", Description: "Label selector, key or key=value: every agent in the project carrying it. Pass id or label."}, "project_id": {Type: "string", Description: "Optional Apteva project ID for a label selector. Defaults to the current project."}}}},
+		{Name: "agents_stop", Description: "Stop a running agent, or every agent carrying a label, and return a compact status receipt.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"id": {Type: "integer", Description: "Agent ID. Pass id or label."}, "label": {Type: "string", Description: "Label selector, key or key=value: every agent in the project carrying it. Pass id or label."}, "project_id": {Type: "string", Description: "Optional Apteva project ID for a label selector. Defaults to the current project."}}}},
+		{Name: "agents_pause", Description: "Pause an agent, or every agent carrying a label. A paused agent finishes what it is doing and then waits; it stays paused across restarts until agents_resume. Events sent to it are kept, though one may briefly wake it before the pause is applied again. Safe to repeat.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"id": {Type: "integer", Description: "Agent ID. Pass id or label."}, "label": {Type: "string", Description: "Label selector, key or key=value: every agent in the project carrying it. Pass id or label."}, "project_id": {Type: "string", Description: "Optional Apteva project ID for a label selector. Defaults to the current project."}}}},
+		{Name: "agents_resume", Description: "Resume a paused agent, or every paused agent carrying a label. Safe to repeat.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"id": {Type: "integer", Description: "Agent ID. Pass id or label."}, "label": {Type: "string", Description: "Label selector, key or key=value: every agent in the project carrying it. Pass id or label."}, "project_id": {Type: "string", Description: "Optional Apteva project ID for a label selector. Defaults to the current project."}}}},
 		{Name: "agents_send_event", Description: "Send a work instruction to a running Apteva agent through the server's normal Core event delivery. The target must belong to the trusted current project, or project_id must be supplied explicitly when this gateway has no project context. Pass a stable event_id to opt into idempotent delivery and a lifecycle-tracked execution receipt; tracked and untracked events both default to main when thread_id is omitted.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"id": {Type: "string", Description: "Target agent ID"}, "message": {Type: "string", Description: "Work instruction to deliver"}, "project_id": {Type: "string", Description: "Target project ID. Required when the gateway has no trusted project context."}, "thread_id": {Type: "string", Description: "Optional target thread ID. Defaults to main."}, "event_id": {Type: "string", Description: "Optional stable idempotency key. Reusing it with the same message returns duplicate=true and the same execution_id without waking another turn."}}, Required: []string{"id", "message"}}},
 		{Name: "agents_delete", Description: "Delete an agent and return an authoritative receipt.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"id": {Type: "integer", Description: "Agent ID"}}, Required: []string{"id"}}},
 		{Name: "agent_templates_list", Annotations: readOnly, Description: "List agent templates (saved agent definitions) with their latest version. Agents created from a template with agents_create can receive its later versions.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"query": {Type: "string", Description: "Optional name search"}}}},
@@ -114,8 +97,8 @@ func runMCPGateway(dbPath string, userID int64, secret []byte) error {
 		// Apps
 		{Name: "apps_list", Description: "List installed apps and which agents have each one attached (attached_agents; an empty list means no agent has it). Compact summaries with short descriptions. Searchable and paginated; defaults to the current project and includes global installs. Use apps_get only when full metadata for one install is needed.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"project_id": {Type: "string", Description: "Optional Apteva project ID. Defaults to the current project."}, "query": {Type: "string", Description: "Optional app name or description search"}, "limit": {Type: "integer", Description: "Page size, default 20 and maximum 100"}, "offset": {Type: "integer", Description: "Zero-based page offset; use next_offset from the previous result"}}}},
 		{Name: "apps_get", Description: "Inspect an installed app, including every agent it is attached to (attached_agents). Use view=readiness for compact progress, errors and published widgets; watch=true resumes this conversation on completion without polling.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"view": {Type: "string", Description: "readiness for compact status; details for metadata (default)."}, "watch": {Type: "boolean", Description: "Optional. Subscribe this conversation to the current operation instead of polling."}, "install_id": {Type: "integer", Description: "Installed app ID"}, "project_id": {Type: "string", Description: "Optional project scope; defaults to the current project"}}, Required: []string{"install_id"}}},
-		{Name: "apps_marketplace", Description: "Search the app marketplace using compact paginated results, marking apps installed in the current project.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"project_id": {Type: "string", Description: "Optional Apteva project ID. Defaults to the current project."}, "registry_url": {Type: "string", Description: "Optional registry URL override."}, "query": {Type: "string", Description: "Optional app name, description or tag search"}, "category": {Type: "string", Description: "Optional marketplace category"}, "limit": {Type: "integer", Description: "Page size, default 20 and maximum 100"}, "offset": {Type: "integer", Description: "Zero-based result offset"}}}},
-		{Name: "apps_install", Description: "Install or reuse a compatible app and return a trackable readiness receipt. When _apteva_async.will_notify is true, completion resumes this conversation; do not poll or sleep.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"manifest_url": {Type: "string", Description: "Manifest URL to install"}, "manifest_yaml": {Type: "string", Description: "Inline manifest YAML"}, "repo": {Type: "string", Description: "Optional source repository"}, "ref": {Type: "string", Description: "Optional source ref"}, "project_id": {Type: "string", Description: "Optional project; defaults to current"}, "global": {Type: "boolean", Description: "Install globally when explicitly true"}, "config": {Type: "object", Description: "Optional app configuration"}, "upgrade_policy": {Type: "string", Description: "manual, auto-patch, or auto-minor"}, "bindings": {Type: "object", Description: "Required role to connection/install ID map"}}}},
+		{Name: "apps_marketplace", Description: "Find apps for missing capabilities. Search by app name or short English terms in descriptions or tags. Check installed status and confirm the match before using the manifest URL.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"project_id": {Type: "string", Description: "Optional Apteva project ID. Defaults to the current project."}, "registry_url": {Type: "string", Description: "Optional registry URL override."}, "query": {Type: "string", Description: "Optional app name, description or tag search"}, "category": {Type: "string", Description: "Optional marketplace category"}, "limit": {Type: "integer", Description: "Page size, default 20 and maximum 100"}, "offset": {Type: "integer", Description: "Zero-based result offset"}}}},
+		{Name: "apps_install", Description: "Install or reuse an authorized app from its Marketplace manifest URL. Check readiness and continue the original task once ready. When _apteva_async.will_notify is true, completion resumes this conversation; do not poll or sleep.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"manifest_url": {Type: "string", Description: "Manifest URL to install"}, "manifest_yaml": {Type: "string", Description: "Inline manifest YAML"}, "repo": {Type: "string", Description: "Optional source repository"}, "ref": {Type: "string", Description: "Optional source ref"}, "project_id": {Type: "string", Description: "Optional project; defaults to current"}, "global": {Type: "boolean", Description: "Install globally when explicitly true"}, "config": {Type: "object", Description: "Optional app configuration"}, "upgrade_policy": {Type: "string", Description: "manual, auto-patch, or auto-minor"}, "bindings": {Type: "object", Description: "Required role to connection/install ID map"}}}},
 		{Name: "apps_upgrade", Description: "Upgrade an installed app and return a compact receipt.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"install_id": {Type: "integer", Description: "App install ID"}, "approve_new_permissions": {Type: "boolean", Description: "Approve newly requested permissions"}}, Required: []string{"install_id"}}},
 		{Name: "apps_uninstall", Description: "Uninstall an app from the explicitly named project and return an authoritative receipt.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"install_id": {Type: "integer", Description: "App install ID"}, "project_id": {Type: "string", Description: "Project that owns this install"}, "force": {Type: "boolean", Description: "Override dependency blockers"}}, Required: []string{"install_id", "project_id"}}},
 		// Integrations
@@ -151,7 +134,31 @@ func runMCPGateway(dbPath string, userID int64, secret []byte) error {
 		{Name: "enable_apps_for_projects", Description: "Create idempotent project-scoped suite connections from selected apps and external projects.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"group_id": {Type: "string"}, "selections": {Type: "array", Description: "Objects containing app_slug, external_project_id and label", Items: &toolParam{Type: "object"}}, "replace": {Type: "boolean", Description: "Remove child connections absent from this selection"}}, Required: []string{"group_id", "selections"}}},
 		{Name: "delete_group_credential", Description: "Remove a suite's account credential and every child connection fanned out from it. Use with care — equivalent to the dashboard's 'Disconnect all'.", InputSchema: toolSchema{Type: "object", Properties: map[string]toolParam{"group_id": {Type: "string"}}, Required: []string{"group_id"}}},
 	}
-	tools = append(tools, workspacePageToolDefinitions()...)
+	return append(tools, workspacePageToolDefinitions()...)
+}
+
+// runMCPGateway runs the server as a stdio MCP server exposing management tools.
+func runMCPGateway(dbPath string, userID int64, secret []byte) error {
+	store, err := NewStore(dbPath)
+	if err != nil {
+		return fmt.Errorf("open db: %w", err)
+	}
+	defer store.Close()
+	instanceSecret := loadOrMintInstanceSecret(store)
+
+	// Load the catalog only for requests that need it.
+	catalog := newDeferredCatalog(loadCatalogForSubprocess)
+
+	// Project scoping — instance's project_id is passed via env
+	projectID := os.Getenv("PROJECT_ID")
+
+	serverAPI := newGatewayAPIClient(userID)
+
+	// The server binary path (for stdio server configs)
+	selfPath, _ := os.Executable()
+	_ = selfPath // used for stdio MCP servers
+
+	tools := gatewayToolDefinitions()
 
 	// Handler dispatch
 	handle := func(name string, args map[string]any) (any, error) {
@@ -1380,6 +1387,8 @@ type gatewayAPIClient struct {
 	baseURL        string
 	userID         int64
 	instanceSecret string
+	// callerAgentID is the agent this gateway process acts for, or 0.
+	callerAgentID int64
 }
 
 type gatewayAPIError struct {
@@ -1407,7 +1416,8 @@ func newGatewayAPIClient(userID int64) gatewayAPIClient {
 	if secret == "" {
 		secret = os.Getenv("AGENT_SECRET")
 	}
-	return gatewayAPIClient{baseURL: baseURL, userID: userID, instanceSecret: secret}
+	callerAgentID, _ := strconv.ParseInt(strings.TrimSpace(os.Getenv("APTEVA_CALLER_AGENT_ID")), 10, 64)
+	return gatewayAPIClient{baseURL: baseURL, userID: userID, instanceSecret: secret, callerAgentID: callerAgentID}
 }
 
 func (c gatewayAPIClient) do(method, path string, body any, out any) error {
@@ -1436,6 +1446,9 @@ func (c gatewayAPIClient) doWithTimeout(method, path string, body any, out any, 
 	}
 	req.Header.Set("X-Agent-Secret", c.instanceSecret)
 	req.Header.Set("X-Apteva-MCP-User-ID", strconv.FormatInt(c.userID, 10))
+	if c.callerAgentID > 0 {
+		req.Header.Set(internalCallerAgentHeader, strconv.FormatInt(c.callerAgentID, 10))
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -1741,9 +1754,17 @@ func handleGatewayAgentTool(name string, args map[string]any, projectID string, 
 			return nil, err
 		}
 		query, _ := args["query"].(string)
+		rawLabel, _ := args["label"].(string)
+		selector, err := parseAgentLabelSelector(rawLabel)
+		if err != nil {
+			return nil, err
+		}
 		items := []any{}
 		for _, value := range gatewayArray(out) {
 			row := compactGatewayAgent(value, false, nil)
+			if row != nil && !selector.matches(gatewayAgentLabels(row)) {
+				continue
+			}
 			if row != nil && gatewayQueryMatch(query, row["name"], row["status"], row["mode"], row["project_id"]) {
 				items = append(items, row)
 			}
@@ -1820,15 +1841,24 @@ func handleGatewayAgentTool(name string, args map[string]any, projectID string, 
 			}
 		}
 		// Check the provider and model before anything is created.
+		effort, err := gatewayReasoningArg(args)
+		if err != nil {
+			return nil, err
+		}
 		selection, err := gatewayCreateModelSelection(args, pid, serverAPI)
 		if err != nil {
 			return nil, err
 		}
-		if selection != nil {
+		if selection != nil || effort != "" {
 			if cfg == nil {
 				cfg = map[string]any{}
 			}
-			gatewayApplyCreateModelSelection(cfg, selection)
+			if selection != nil {
+				gatewayApplyCreateModelSelection(cfg, selection)
+			}
+			if effort != "" {
+				cfg["reasoning"] = effort
+			}
 			encoded, err := json.Marshal(cfg)
 			if err != nil {
 				return nil, fmt.Errorf("encode config: %w", err)
@@ -1863,6 +1893,11 @@ func handleGatewayAgentTool(name string, args map[string]any, projectID string, 
 		}
 		if mode, _ := args["mode"].(string); mode != "" {
 			body["mode"] = mode
+		}
+		if labels, ok, err := gatewayLabelsArg(args); err != nil {
+			return nil, err
+		} else if ok {
+			body["labels"] = labels
 		}
 		if level, ok, err := gatewayProactivityArg(args); err != nil {
 			return nil, err
@@ -1923,6 +1958,9 @@ func handleGatewayAgentTool(name string, args map[string]any, projectID string, 
 		// The create route omits an empty project_id; say where the agent is.
 		if replayed, _ := result["idempotent_replay"].(bool); !replayed {
 			result["project_id"] = pid
+			if effort != "" {
+				result["reasoning"] = effort
+			}
 		}
 		if project, _ := result["project_id"].(string); project != "" {
 			result["scope"] = "project"
@@ -2004,6 +2042,10 @@ func handleGatewayAgentTool(name string, args map[string]any, projectID string, 
 			}
 		}
 		// Check the provider and model before any write, like attachments.
+		effort, err := gatewayReasoningArg(args)
+		if err != nil {
+			return nil, err
+		}
 		selection, err := gatewayAgentModelSelection(id, args, projectID, serverAPI, store)
 		if err != nil {
 			return nil, err
@@ -2045,6 +2087,16 @@ func handleGatewayAgentTool(name string, args map[string]any, projectID string, 
 			result["name"] = strings.TrimSpace(newName)
 			changed = append(changed, "name")
 		}
+		if labels, ok, err := gatewayLabelsArg(args); err != nil {
+			return nil, err
+		} else if ok {
+			var out any
+			if err := serverAPI.do(http.MethodPut, fmt.Sprintf("/agents/%d", id), map[string]any{"labels": labels}, &out); err != nil {
+				return nil, err
+			}
+			result["labels"] = labels
+			changed = append(changed, "labels")
+		}
 		configBody := map[string]any{}
 		if directive, _ := args["directive"].(string); strings.TrimSpace(directive) != "" {
 			configBody["directive"] = strings.TrimSpace(directive)
@@ -2062,6 +2114,9 @@ func handleGatewayAgentTool(name string, args map[string]any, projectID string, 
 		if hasConfig {
 			configBody["config"] = cfg
 		}
+		if effort != "" {
+			configBody["reasoning"] = effort
+		}
 		if selection != nil {
 			// The dashboard's route: the provider list selects the default and
 			// model_override is checked against that provider's models.
@@ -2075,7 +2130,10 @@ func handleGatewayAgentTool(name string, args map[string]any, projectID string, 
 			if err := serverAPI.do(http.MethodPut, fmt.Sprintf("/agents/%d/config", id), configBody, &out); err != nil {
 				return nil, err
 			}
-			for _, key := range []string{"directive", "mode", "proactivity", "config"} {
+			if effort != "" {
+				result["reasoning"] = effort
+			}
+			for _, key := range []string{"directive", "mode", "proactivity", "config", "reasoning"} {
 				if _, ok := configBody[key]; ok {
 					changed = append(changed, key)
 				}
@@ -2150,21 +2208,8 @@ func handleGatewayAgentTool(name string, args map[string]any, projectID string, 
 		result["changed"] = changed
 		return result, nil
 
-	case "agents_start":
-		id, _ := parseIntArg(args["id"])
-		var out any
-		if err := serverAPI.do(http.MethodPost, fmt.Sprintf("/agents/%d/start", id), nil, &out); err != nil {
-			return nil, err
-		}
-		return compactGatewayAgent(out, false, nil), nil
-
-	case "agents_stop":
-		id, _ := parseIntArg(args["id"])
-		var out any
-		if err := serverAPI.do(http.MethodPost, fmt.Sprintf("/agents/%d/stop", id), nil, &out); err != nil {
-			return nil, err
-		}
-		return compactGatewayAgent(out, false, nil), nil
+	case "agents_start", "agents_stop", "agents_pause", "agents_resume":
+		return gatewayAgentRunControl(name, args, projectID, serverAPI)
 
 	case "agents_send_event":
 		if store == nil {

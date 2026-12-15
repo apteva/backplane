@@ -28,6 +28,11 @@ import (
 
 // AppRow — what /api/apps returns for the dashboard's Installed view.
 type AppRow struct {
+	// Exports are discovery metadata. Reads use the authenticated app proxy
+	// and the producer must authorize the user and filter each result.
+	Exports      []sdk.AppExport `json:"exports,omitempty"`
+	ActivityView string          `json:"activity_view,omitempty"`
+
 	MCPName string `json:"mcp_name,omitempty"`
 	appInstallation
 	Components          []appComponentSummary     `json:"components,omitempty"`
@@ -308,12 +313,12 @@ func (s *Server) handleMarketplace(w http.ResponseWriter, r *http.Request) {
 	if projectID != "" {
 		installRows, qerr = s.store.dbQueryContext(r.Context(),
 			`SELECT a.name FROM apps a JOIN app_installs i ON i.app_id = a.id
-			 WHERE i.project_id = '' OR i.project_id = ?`, projectID)
+			 WHERE i.owner_install_id=0 AND i.private=0 AND (i.project_id = '' OR i.project_id = ?)`, projectID)
 	} else {
 		// No project context (rare — pre-project view, admin tools).
 		// Fall back to the unfiltered "any install anywhere" view.
 		installRows, qerr = s.store.dbQueryContext(r.Context(),
-			`SELECT a.name FROM apps a JOIN app_installs i ON i.app_id = a.id`)
+			`SELECT a.name FROM apps a JOIN app_installs i ON i.app_id = a.id WHERE i.owner_install_id=0 AND i.private=0`)
 	}
 	if qerr == nil {
 		for installRows.Next() {
@@ -734,6 +739,26 @@ func (s *Server) lookupRegistryManifestURL(appName string) string {
 	return ""
 }
 
+func dashboardExports(m *sdk.Manifest) []sdk.AppExport {
+	if len(m.Provides.Exports) == 0 {
+		return nil
+	}
+	entry := &InstalledApp{Manifest: *m}
+	var exports []sdk.AppExport
+	for _, declaration := range m.Provides.Exports {
+		if appProxyRouteIsNoAuth(entry, declaration.Endpoint, http.MethodGet) {
+			continue
+		}
+		for _, route := range m.Provides.HTTPRoutes {
+			if (route.Method == "" || strings.EqualFold(route.Method, http.MethodGet)) && appRouteMatches(route.Prefix, declaration.Endpoint) {
+				exports = append(exports, declaration)
+				break
+			}
+		}
+	}
+	return exports
+}
+
 // GET /api/apps[?project_id=X]
 //
 // Returns one row per install visible to the caller — project installs
@@ -920,6 +945,7 @@ func (s *Server) handleListApps(w http.ResponseWriter, r *http.Request) {
 			Deprecated:   isDeprecated,
 			Deprecation:  depInfo.Message,
 			Replacement:  depInfo.Replacement,
+			ActivityView: manifest.Provides.ActivityView, Exports: dashboardExports(&manifest),
 			UIPanels:     manifest.Provides.UIPanels,
 			UISurfaces:   manifest.Provides.UISurfaces,
 			UIComponents: manifest.Provides.UIComponents,

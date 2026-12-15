@@ -57,7 +57,7 @@ func (b *TelemetryBroadcaster) replayTelemetry(epoch string, since uint64) ([]Te
 	return out, current, since, reason
 }
 func matchesTelemetry(q sdk.TelemetryQuery, ev TelemetryEvent) bool {
-	if q.AgentID != 0 && q.AgentID != ev.AgentID || q.ThreadID != "" && q.ThreadID != ev.ThreadID || q.ThreadPrefix != "" && !strings.HasPrefix(ev.ThreadID, q.ThreadPrefix) {
+	if q.AgentID != 0 && q.AgentID != ev.AgentID && (!q.Activity || q.AgentID != ev.activityPeer) || q.ThreadID != "" && q.ThreadID != ev.ThreadID || q.ThreadPrefix != "" && !strings.HasPrefix(ev.ThreadID, q.ThreadPrefix) {
 		return false
 	}
 	if !q.Since.IsZero() && ev.Time.Before(q.Since) || !q.Until.IsZero() && ev.Time.After(q.Until) {
@@ -79,7 +79,11 @@ func (s *Server) streamTelemetry(w http.ResponseWriter, r *http.Request, p telem
 		http.Error(w, "events filter required for live telemetry", 400)
 		return
 	}
-	if s.broadcaster == nil {
+	bus := s.broadcaster
+	if q.Activity {
+		bus = s.activityBroadcaster()
+	}
+	if bus == nil {
 		http.Error(w, "telemetry unavailable", 503)
 		return
 	}
@@ -103,11 +107,11 @@ func (s *Server) streamTelemetry(w http.ResponseWriter, r *http.Request, p telem
 		http.Error(w, "streaming unsupported", 500)
 		return
 	}
-	ch, liveCursor := s.broadcaster.SubscribeAllCursor()
+	ch, liveCursor := bus.SubscribeAllCursor()
 	if r.URL.Query().Get("replay") == "false" || !rich && q.Cursor == "" {
-		cursor = telemetryStreamCursor{Epoch: s.broadcaster.replayEpoch, Seq: liveCursor}
+		cursor = telemetryStreamCursor{Epoch: bus.replayEpoch, Seq: liveCursor}
 	}
-	defer s.broadcaster.UnsubscribeAll(ch)
+	defer bus.UnsubscribeAll(ch)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -216,7 +220,7 @@ func (s *Server) streamTelemetry(w http.ResponseWriter, r *http.Request, p telem
 		if !refreshScope() {
 			return false
 		}
-		events, current, start, reason := s.broadcaster.replayTelemetry(epoch, last)
+		events, current, start, reason := bus.replayTelemetry(epoch, last)
 		if initial {
 			if reason != "" {
 				if !send(sdk.TelemetryDelivery{Kind: "gap", Reason: reason, Cursor: encodeTelemetryCursor(current, start, q)}) {
@@ -254,7 +258,11 @@ func (s *Server) streamTelemetry(w http.ResponseWriter, r *http.Request, p telem
 			if !refreshScope() {
 				return false
 			}
-			if a, ok := agents[ev.AgentID]; ok && matchesTelemetry(q, ev) {
+			a, ok := agents[ev.AgentID]
+			if q.Activity {
+				ok = ev.activityProject != "" && (ev.activityProject == q.ProjectID || p.fleet && s.effectiveRoleOnProject(p.userID, ev.activityProject).Rank() >= ProjectViewer.Rank())
+			}
+			if ok && matchesTelemetry(q, ev) {
 				event := s.projectTelemetryEvent(ev, a, q.Projection)
 				if !send(sdk.TelemetryDelivery{Kind: "event", Event: &event, Cursor: encodeTelemetryCursor(epoch, ev.Seq, q)}) {
 					return false

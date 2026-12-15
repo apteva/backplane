@@ -32,20 +32,34 @@ func (s *Server) queueAppSubscriptions(ev AppEvent) error {
 	return err
 }
 func (s *Server) queueAppSubscriptionsWithID(ev AppEvent, publisherID string) (bool, error) {
+	return s.commitAppEvent(ev, publisherID, nil)
+}
+
+func (s *Server) commitAppEvent(ev AppEvent, publisherID string, staged *TelemetryEvent) (bool, error) {
+	if staged != nil {
+		s.activityWipeMu.RLock()
+		defer s.activityWipeMu.RUnlock()
+	}
 	tx, err := s.store.dbBegin()
 	if err != nil {
 		return false, err
 	}
 	defer tx.Rollback()
-	duplicate, err := s.queueAppSubscriptionsTx(tx, ev, publisherID)
+	duplicate, err := s.queueAppSubscriptionsTx(tx, ev, publisherID, staged)
 	if err != nil {
 		return false, err
 	}
-	return duplicate, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	if staged != nil && staged.ID != "" {
+		s.activityBroadcaster().Broadcast([]TelemetryEvent{*staged})
+	}
+	return duplicate, nil
 }
 
 // Also used by platform operations so state and notifications commit together.
-func (s *Server) queueAppSubscriptionsTx(tx *sql.Tx, ev AppEvent, publisherID string) (bool, error) {
+func (s *Server) queueAppSubscriptionsTx(tx *sql.Tx, ev AppEvent, publisherID string, staged *TelemetryEvent) (bool, error) {
 	key := generateID()
 	var err error
 	if publisherID != "" {
@@ -90,8 +104,23 @@ func (s *Server) queueAppSubscriptionsTx(tx *sql.Tx, ev AppEvent, publisherID st
 	if err = queueAppEventTargets(tx, ev, key); err != nil {
 		return false, err
 	}
-	if err = s.queueUserNotifications(tx, ev, key); err != nil {
+	manifest, status, err := installedEventManifest(tx, ev.InstallID)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
 		return false, err
+	}
+	if status == "running" {
+		if err = s.queueUserNotifications(tx, ev, key, manifest); err != nil {
+			return false, err
+		}
+	}
+	// A sidecar may seed current state during OnMount, before readiness.
+	if staged != nil && (status == "running" || status == "pending") && ev.Time.After(s.activityWipedAt) {
+		if err := stageAppActivity(tx, ev, key, manifest, staged); err != nil {
+			log.Printf("[ACTIVITY] skipped AppBus projection for installation %d: %v", ev.InstallID, err)
+		}
 	}
 	return false, nil
 }
@@ -255,12 +284,15 @@ func (d *AppEventDispatcher) wakeOutbox() {
 }
 
 const expiredAsyncJournalIDs = `SELECT id FROM app_async_event_journal WHERE created_at<? ORDER BY created_at,id LIMIT ?`
-const asyncJournalCleanupBatchSize = 10000
+
+// Yield SQLite's writer lock between batches. A full batch schedules a
+// follow-up in two seconds (up to 15k/minute, formerly 10k in one write).
+const asyncJournalCleanupBatchSize = 500
 
 // The date index bounds selection work to expired rows, including when a large
 // journal contains few or no expired events. Each call deletes only one batch.
 func (s *Store) cleanupAsyncEventJournal(ctx context.Context, cutoff int64) (int64, error) {
-	result, err := s.db.ExecContext(ctx, "DELETE FROM app_async_event_journal WHERE id IN ("+expiredAsyncJournalIDs+")", cutoff, asyncJournalCleanupBatchSize)
+	result, err := s.dbExecContext(ctx, "DELETE FROM app_async_event_journal WHERE id IN ("+expiredAsyncJournalIDs+")", cutoff, asyncJournalCleanupBatchSize)
 	if err != nil {
 		return 0, err
 	}
@@ -270,18 +302,36 @@ func (s *Store) cleanupAsyncEventJournal(ctx context.Context, cutoff int64) (int
 func (d *AppEventDispatcher) runOutbox(ctx context.Context) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
-	lastCleanup := time.Time{}
+	var nextMaintenance, nextJournal, nextOutbox time.Time
 	for {
-		if time.Since(lastCleanup) >= time.Minute {
+		if !time.Now().Before(nextMaintenance) {
 			d.Reconcile()
-			if _, err := d.server.store.cleanupAsyncEventJournal(ctx, time.Now().Add(-asyncReplayRetention).Unix()); err != nil && ctx.Err() == nil {
-				log.Printf("[APP-SUB] journal cleanup: %v", err)
+			nextMaintenance = time.Now().Add(time.Minute)
+		}
+		// Never take a writer lock for retention on every delivery wake.
+		// Keep draining a backlog at the normal one-second polling cadence.
+		if !time.Now().Before(nextOutbox) {
+			result, err := d.server.store.dbExecContext(ctx, "DELETE FROM app_subscription_outbox WHERE id IN (SELECT id FROM app_subscription_outbox WHERE status IN ('delivered','canceled') AND created_at<? LIMIT 1000)", time.Now().Add(-7*24*time.Hour).Unix())
+			nextOutbox = time.Now().Add(time.Minute)
+			if err != nil {
+				if ctx.Err() == nil {
+					log.Printf("[APP-SUB] outbox cleanup: %v", err)
+				}
+			} else if n, _ := result.RowsAffected(); n == 1000 {
+				nextOutbox = time.Now().Add(time.Second)
 			}
-			lastCleanup = time.Now()
+		}
+		if !time.Now().Before(nextJournal) {
+			n, err := d.server.store.cleanupAsyncEventJournal(ctx, time.Now().Add(-asyncReplayRetention).Unix())
+			nextJournal = time.Now().Add(time.Minute)
+			if err != nil && ctx.Err() == nil {
+				log.Printf("[APP-SUB] journal cleanup: %v", err)
+			} else if n == asyncJournalCleanupBatchSize {
+				nextJournal = time.Now().Add(2 * time.Second)
+			}
 		}
 		d.drainOutbox(ctx)
 		d.drainAppEventTargets(ctx)
-		d.server.store.dbExec("DELETE FROM app_subscription_outbox WHERE id IN (SELECT id FROM app_subscription_outbox WHERE status IN ('delivered','canceled') AND created_at<? LIMIT 1000)", time.Now().Add(-7*24*time.Hour).Unix())
 		select {
 		case <-ctx.Done():
 			return

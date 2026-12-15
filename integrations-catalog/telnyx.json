@@ -1,7 +1,7 @@
 {
   "slug": "telnyx",
   "name": "Telnyx",
-  "description": "Telnyx SMS/MMS messaging, messaging profiles, Programmable Voice, Conferences, Recordings, Call Control Applications, Queues, and Phone Numbers API. Use it to search and order EU numbers, build IVRs, control live calls, stream media to AI agents, record calls, and add supervisors for monitor/whisper/barge workflows.",
+  "description": "Telnyx SMS/MMS messaging, messaging profiles, Programmable Voice, Conferences, Recordings, Call Control Applications, Queues, and Phone Numbers API. Use it to search and order EU numbers, build IVRs, control live calls, stream media to AI agents, record calls, and add supervisors for monitor/whisper/barge workflows, eSIM provisioning and wireless SIM management.",
   "logo": "https://www.google.com/s2/favicons?domain=telnyx.com&sz=128",
   "categories": ["voice", "calls", "telephony", "phone", "communications", "numbers", "sms", "messaging", "ai"],
   "base_url": "https://api.telnyx.com/v2",
@@ -54,6 +54,408 @@
     ]
   },
   "tools": [
+    {
+      "name": "purchase_esims",
+      "description": "Purchase and register eSIMs to the account. Returns registered SIMs and any per-item errors. Retrieve activation codes by SIM ID. Check the fleet before retrying an ambiguous purchase.",
+      "method": "POST",
+      "path": "/actions/purchase/esims",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sim_card_group_id": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "product": {
+            "type": "string",
+            "description": "Set whitelabel for a custom service provider name, or omit to use the standard product."
+          },
+          "whitelabel_name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "enabled",
+              "disabled",
+              "standby"
+            ]
+          }
+        },
+        "required": [
+          "amount"
+        ]
+      }
+    },
+    {
+      "name": "list_sim_cards",
+      "description": "List wireless SIMs and eSIMs, including current billed data consumption where available.",
+      "method": "GET",
+      "path": "/sim_cards",
+      "query_params": [
+        "filter[iccid]",
+        "filter[msisdn]",
+        "filter[status]",
+        "filter[sim_card_group_id]",
+        "include_sim_card_group",
+        "page[number]",
+        "page[size]"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "filter[iccid]": {
+            "type": "string"
+          },
+          "filter[msisdn]": {
+            "type": "string",
+            "description": "Telephone number in E.164 format."
+          },
+          "filter[status]": {
+            "type": "string",
+            "enum": [
+              "enabled",
+              "disabled",
+              "standby",
+              "data_limit_exceeded",
+              "unauthorized_imei"
+            ]
+          },
+          "filter[sim_card_group_id]": {
+            "type": "string"
+          },
+          "include_sim_card_group": {
+            "type": "boolean"
+          },
+          "page[number]": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page[size]": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 250
+          }
+        }
+      }
+    },
+    {
+      "name": "get_sim_card",
+      "description": "Get SIM details, including ICCID, mobile number, status, current data usage and voice capability when available.",
+      "method": "GET",
+      "path": "/sim_cards/{id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "get_esim_activation_code",
+      "description": "Get an eSIM activation code before the profile is installed. The code is used for QR or manual activation.",
+      "method": "GET",
+      "path": "/sim_cards/{id}/activation_code",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "enable_sim_card",
+      "description": "Request an asynchronous action to enable a SIM for cellular connectivity.",
+      "method": "POST",
+      "path": "/sim_cards/{id}/actions/enable",
+      "body_none": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "disable_sim_card",
+      "description": "Request an asynchronous action to disconnect a SIM from the network.",
+      "method": "POST",
+      "path": "/sim_cards/{id}/actions/disable",
+      "body_none": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "set_sim_card_standby",
+      "description": "Request that the SIM enter standby status.",
+      "method": "POST",
+      "path": "/sim_cards/{id}/actions/set_standby",
+      "body_none": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "get_sim_card_action",
+      "description": "Poll progress of an asynchronous SIM action.",
+      "method": "GET",
+      "path": "/sim_card_actions/{id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "enable_sim_voice",
+      "description": "Enable native calling on an eligible SIM. Optionally select a Mobile Voice Connection.",
+      "method": "POST",
+      "path": "/sim_cards/{id}/actions/enable_voice",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "mobile_voice_connection_id": {
+            "type": "string",
+            "description": "ID of a Telnyx Mobile Voice Connection."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "request_transform": {
+        "type": "json_wrap",
+        "fields": [],
+        "include_fields": {
+          "mobile_voice_connection_id": "connection_id"
+        }
+      }
+    },
+    {
+      "name": "disable_sim_voice",
+      "description": "Disable native calling on a SIM.",
+      "method": "POST",
+      "path": "/sim_cards/{id}/actions/disable_voice",
+      "body_none": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "list_mobile_phone_numbers",
+      "description": "List numbers assigned to wireless SIMs, regardless of their voice state.",
+      "method": "GET",
+      "path": "/mobile_phone_numbers",
+      "query_params": [
+        "page[number]",
+        "page[size]"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page[number]": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page[size]": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "get_mobile_phone_number",
+      "description": "Get a SIM-assigned phone number and its voice configuration.",
+      "method": "GET",
+      "path": "/mobile_phone_numbers/{id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "update_mobile_phone_number",
+      "description": "Manage forwarding, call recording, routing and related voice options for a SIM-assigned number.",
+      "method": "PATCH",
+      "path": "/mobile_phone_numbers/{id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "customer_reference": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "call_forwarding": {
+            "type": "object"
+          },
+          "call_recording": {
+            "type": "object"
+          },
+          "noise_suppression": {
+            "type": "boolean"
+          },
+          "inbound_call_screening": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "reject_calls",
+              "flag_calls"
+            ]
+          },
+          "caller_id_name_enabled": {
+            "type": "boolean"
+          },
+          "cnam_listing": {
+            "type": "object"
+          },
+          "inbound": {
+            "type": "object"
+          },
+          "outbound": {
+            "type": "object"
+          },
+          "hd_voice_enabled": {
+            "type": "boolean"
+          },
+          "mobile_voice_connection_id": {
+            "type": "string",
+            "description": "ID of a Telnyx Mobile Voice Connection."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "request_transform": {
+        "type": "json_wrap",
+        "fields": [
+          "customer_reference",
+          "tags",
+          "call_forwarding",
+          "call_recording",
+          "noise_suppression",
+          "inbound_call_screening",
+          "caller_id_name_enabled",
+          "cnam_listing",
+          "inbound",
+          "outbound",
+          "hd_voice_enabled"
+        ],
+        "include_fields": {
+          "mobile_voice_connection_id": "connection_id"
+        }
+      }
+    },
+    {
+      "name": "create_wireless_data_report",
+      "description": "Create a wireless data usage detail report for the requested period.",
+      "method": "POST",
+      "path": "/wireless/detail_records_reports",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "start_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_wireless_data_report",
+      "description": "Get status and the download link for a wireless data usage report.",
+      "method": "GET",
+      "path": "/wireless/detail_records_reports/{id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
     {"name": "send_sms", "description": "Send SMS or MMS from a Telnyx-owned number through its messaging profile. Text is a string, preserving verification-code leading zeros. Set type=MMS for media_urls. Use webhook_url for delivery updates or use_profile_webhooks to use profile callbacks.", "method": "POST", "path": "/messages", "input_schema": {"type": "object", "properties": {"from": {"type": "string"}, "to": {"type": "string"}, "text": {"type": "string"}, "type": {"type": "string", "enum": ["SMS", "MMS"]}, "messaging_profile_id": {"type": "string"}, "media_urls": {"type": "array", "items": {"type": "string"}}, "webhook_url": {"type": "string"}, "webhook_failover_url": {"type": "string"}, "use_profile_webhooks": {"type": "boolean"}}, "required": ["from", "to"]}},
     {"name": "get_message", "description": "Retrieve a Telnyx SMS/MMS message and delivery status.", "method": "GET", "path": "/messages/{id}", "path_params": ["id"], "input_schema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
     {"name": "list_messaging_profiles", "description": "List messaging profiles owned by this Telnyx account.", "method": "GET", "path": "/messaging_profiles", "query_params": ["page[number]", "page[size]", "filter[name]"], "input_schema": {"type": "object", "properties": {"page[number]": {"type": "integer"}, "page[size]": {"type": "integer"}, "filter[name]": {"type": "string"}}}},

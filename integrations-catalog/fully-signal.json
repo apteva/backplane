@@ -1,0 +1,255 @@
+{
+  "slug": "fully-signal",
+  "name": "Fully Signal",
+  "description": "Provision travel-data eSIMs and manage separately purchased phone numbers, SMS, and inbound call forwarding.",
+  "logo": "https://www.google.com/s2/favicons?domain=fullysignal.com&sz=128",
+  "categories": ["telecom", "esim", "mobile-data", "phone-numbers", "sms", "voice"],
+  "base_url": "https://fullysignal.com/api/v1",
+  "auth": {
+    "types": ["bearer"],
+    "headers": {
+      "Authorization": "Bearer {{api_key}}",
+      "Accept": "application/json",
+      "Content-Type": "application/json"
+    },
+    "credential_fields": [
+      {"name": "api_key", "label": "API Key", "description": "Fully Signal partner API key. Live phone-number operations require account approval and the appropriate key scope.", "type": "password", "required": true}
+    ]
+  },
+  "health_check": {
+    "tool": "list_destinations",
+    "input": {},
+    "expect_status": [200]
+  },
+  "tools": [
+    {
+      "name": "list_destinations",
+      "description": "List data eSIM destinations and regions.",
+      "method": "GET",
+      "path": "/destinations",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "list_packages",
+      "description": "List data eSIM packages and wholesale prices.",
+      "method": "GET",
+      "path": "/packages",
+      "query_params": ["destination"],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "destination": {"type": "string"}
+        }
+      }
+    },
+    {
+      "name": "order_esim",
+      "description": "Buy a travel-data eSIM. The response includes the activation code, branded QR link, and installation page.",
+      "method": "POST",
+      "path": "/orders",
+      "header_params": {"idempotency_key": "Idempotency-Key"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "package_id": {"type": "string"},
+          "customer_ref": {"type": "string"},
+          "idempotency_key": {"type": "string", "minLength": 1, "description": "Unique key for this operation. Reuse it when retrying the same request."}
+        },
+        "required": ["package_id", "idempotency_key"]
+      }
+    },
+    {
+      "name": "get_esim",
+      "description": "Read an eSIM's activation status and remaining data.",
+      "method": "GET",
+      "path": "/esims/{iccid}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "iccid": {"type": "string"}
+        },
+        "required": ["iccid"]
+      }
+    },
+    {
+      "name": "top_up_esim",
+      "description": "Buy an additional data package for a compatible eSIM.",
+      "method": "POST",
+      "path": "/esims/{iccid}/topup",
+      "header_params": {"idempotency_key": "Idempotency-Key"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "iccid": {"type": "string"},
+          "package_id": {"type": "string"},
+          "idempotency_key": {"type": "string", "minLength": 1, "description": "Unique key for this operation. Reuse it when retrying the same request."}
+        },
+        "required": ["iccid", "package_id", "idempotency_key"]
+      }
+    },
+    {
+      "name": "list_esim_topups",
+      "description": "List top-ups applied to an eSIM.",
+      "method": "GET",
+      "path": "/esims/{iccid}/topups",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "iccid": {"type": "string"}
+        },
+        "required": ["iccid"]
+      }
+    },
+    {
+      "name": "refund_esim_order",
+      "description": "Request a refund to the account balance for an eligible unused eSIM order.",
+      "method": "POST",
+      "path": "/orders/{id}/refund",
+      "header_params": {"idempotency_key": "Idempotency-Key"},
+      "body_none": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "idempotency_key": {"type": "string", "minLength": 1, "description": "Unique key for this operation. Reuse it when retrying the same request."}
+        },
+        "required": ["id", "idempotency_key"]
+      }
+    },
+    {
+      "name": "list_number_locations",
+      "description": "List phone number locations, available plans, prices and stock.",
+      "method": "GET",
+      "path": "/numbers/locations",
+      "query_params": ["country"],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "country": {"type": "string"}
+        }
+      }
+    },
+    {
+      "name": "list_available_numbers",
+      "description": "List specific numbers available at a location.",
+      "method": "GET",
+      "path": "/numbers/locations/{id}/available",
+      "query_params": ["contains"],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "contains": {"type": "string"}
+        },
+        "required": ["id"]
+      }
+    },
+    {
+      "name": "order_phone_number",
+      "description": "Purchase a separately billed phone number. Omit number for any available number, or pick one from list_available_numbers.",
+      "method": "POST",
+      "path": "/numbers",
+      "header_params": {"idempotency_key": "Idempotency-Key"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "location": {"type": "string"},
+          "plan": {"type": "string"},
+          "number": {"type": "string", "description": "Telephone number in E.164 format."},
+          "reference": {"type": "string"},
+          "idempotency_key": {"type": "string", "minLength": 1, "description": "Unique key for this operation. Reuse it when retrying the same request."}
+        },
+        "required": ["location", "plan", "idempotency_key"]
+      }
+    },
+    {
+      "name": "list_phone_numbers",
+      "description": "List your phone numbers.",
+      "method": "GET",
+      "path": "/numbers",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "get_phone_number",
+      "description": "Get a phone number and its current status and settings.",
+      "method": "GET",
+      "path": "/numbers/{id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"}
+        },
+        "required": ["id"]
+      }
+    },
+    {
+      "name": "update_phone_number",
+      "description": "Update renewal, customer reference or inbound call forwarding. Set forward_calls_to to a SIP URI, or null to stop forwarding.",
+      "method": "PATCH",
+      "path": "/numbers/{id}",
+      "header_params": {"idempotency_key": "Idempotency-Key"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "auto_renew": {"type": "boolean"},
+          "reference": {"type": "string"},
+          "forward_calls_to": {"type": ["string", "null"], "description": "Destination SIP URI or null to clear."},
+          "idempotency_key": {"type": "string", "minLength": 1, "description": "Unique key for this operation. Reuse it when retrying the same request."}
+        },
+        "required": ["id"]
+      }
+    },
+    {
+      "name": "cancel_phone_number",
+      "description": "Cancel renewal for a phone number. It remains active until the paid-through date.",
+      "method": "DELETE",
+      "path": "/numbers/{id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"}
+        },
+        "required": ["id"]
+      }
+    },
+    {
+      "name": "list_sms",
+      "description": "Read SMS received or sent on this phone number.",
+      "method": "GET",
+      "path": "/numbers/{id}/sms",
+      "query_params": ["direction"],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "direction": {"type": "string", "enum": ["inbound", "outbound"]}
+        },
+        "required": ["id"]
+      }
+    },
+    {
+      "name": "send_sms",
+      "description": "Send an SMS from this number to a supported number in the same country. Sending can incur a per-part charge.",
+      "method": "POST",
+      "path": "/numbers/{id}/sms",
+      "header_params": {"idempotency_key": "Idempotency-Key"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "to": {"type": "string", "description": "Telephone number in E.164 format."},
+          "text": {"type": "string"},
+          "idempotency_key": {"type": "string", "minLength": 1, "description": "Unique key for this operation. Reuse it when retrying the same request."}
+        },
+        "required": ["id", "to", "text"]
+      }
+    }
+  ]
+}

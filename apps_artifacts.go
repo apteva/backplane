@@ -219,6 +219,9 @@ func (sup *LocalSupervisor) fetchAppArtifactForPlatform(m *sdk.Manifest, platfor
 	} else if !os.IsNotExist(err) {
 		return "", err
 	}
+	if err := sup.checkSpace(parent, appDiskReserve+1); err != nil {
+		return "", err
+	}
 	if err := os.MkdirAll(parent, 0755); err != nil {
 		return "", err
 	}
@@ -240,7 +243,7 @@ func (sup *LocalSupervisor) fetchAppArtifactForPlatform(m *sdk.Manifest, platfor
 	defer os.Remove(archive.Name())
 	defer archive.Close()
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(archive, h), io.LimitReader(body, maxAppArtifactBytes+1))
+	n, err := io.Copy(&appDiskWriter{sup: sup, dir: parent, dst: io.MultiWriter(archive, h)}, io.LimitReader(body, maxAppArtifactBytes+1))
 	if err != nil {
 		return "", err
 	}
@@ -263,6 +266,7 @@ func (sup *LocalSupervisor) fetchAppArtifactForPlatform(m *sdk.Manifest, platfor
 	receipt := appArtifactReceipt{SHA256: digest, Files: map[string]string{}}
 	var total int64
 	count := 0
+	extraction := &appDiskWriter{sup: sup, dir: stage}
 	for {
 		header, err := tr.Next()
 		if err == io.EOF {
@@ -305,7 +309,8 @@ func (sup *LocalSupervisor) fetchAppArtifactForPlatform(m *sdk.Manifest, platfor
 				return "", err
 			}
 			hash := sha256.New()
-			_, copyErr := io.Copy(io.MultiWriter(f, hash), tr)
+			extraction.dst = io.MultiWriter(f, hash)
+			_, copyErr := io.Copy(extraction, tr)
 			closeErr := f.Close()
 			if copyErr != nil {
 				return "", copyErr

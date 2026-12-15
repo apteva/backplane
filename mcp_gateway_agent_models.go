@@ -17,7 +17,7 @@ const gatewayModelsPerProvider = 100
 
 // Keys that select an agent's provider or model. agents_update takes them as
 // top-level fields; inside config they would bypass the provider checks.
-var gatewayConfigModelKeys = []string{"default_provider", "providers", "model_override", "provider", "model"}
+var gatewayConfigModelKeys = []string{"default_provider", "providers", "model_override", "provider", "model", "reasoning"}
 
 type gatewayRuntimeConnection struct {
 	ID          int64          `json:"id"`
@@ -27,9 +27,15 @@ type gatewayRuntimeConnection struct {
 	RuntimeConf map[string]any `json:"runtime_config"`
 }
 
+type gatewayReasoning struct {
+	Default string                `json:"default_reasoning_level,omitempty"`
+	Levels  []ModelReasoningLevel `json:"supported_reasoning_levels,omitempty"`
+}
+
 type gatewayModelChoice struct {
-	ID   string `json:"id"`
-	Name string `json:"name,omitempty"`
+	Capabilities *gatewayReasoning `json:"capabilities,omitempty"`
+	ID           string            `json:"id"`
+	Name         string            `json:"name,omitempty"`
 }
 
 type gatewayProviderModels struct {
@@ -116,6 +122,14 @@ func gatewayProviderModelList(serverAPI gatewayAPIClient, connectionID int64) ([
 	models := make([]gatewayModelChoice, 0, len(listed))
 	for _, model := range listed {
 		model.ID = strings.TrimSpace(model.ID)
+		if caps := model.Capabilities; caps != nil {
+			for i := range caps.Levels {
+				caps.Levels[i].Description = ""
+			}
+			if len(caps.Levels) == 0 && caps.Default == "" {
+				model.Capabilities = nil
+			}
+		}
 		if model.ID != "" {
 			models = append(models, model)
 		}
@@ -173,12 +187,20 @@ func gatewayAgentModels(args map[string]any, projectID string, serverAPI gateway
 	}
 	out := map[string]any{
 		"providers": rows,
-		"usage":     "Pass provider=<provider> and model=<model id> to agents_create, or to agents_update for an existing agent. On agents_update, omit model to keep the agent's model; on either, an empty model uses the provider's default_model.",
+		"usage":     "Pass provider=<provider> and model=<model id> to agents_create, or to agents_update for an existing agent. On agents_update, omit model to keep the agent's model; on either, an empty model uses the provider's default_model. Omit reasoning to let a new agent decide or keep an existing setting. Pass reasoning=auto to clear a pin, or choose a supported effort from model capabilities.",
 	}
 	if pid != "" {
 		out["project_id"] = pid
 	}
 	return out, nil
+}
+
+func gatewayReasoningArg(args map[string]any) (string, error) {
+	raw, present := args["reasoning"]
+	if !present {
+		return "", nil
+	}
+	return checkReasoning(raw)
 }
 
 // gatewayModelSelection is a checked provider/model change for agents_update.
@@ -337,7 +359,7 @@ func gatewayUnknownModelError(provider, model string, models []gatewayModelChoic
 func gatewayRejectConfigModelKeys(config map[string]any) error {
 	for _, key := range gatewayConfigModelKeys {
 		if _, exists := config[key]; exists {
-			return fmt.Errorf("config.%s is not accepted: set the agent's provider and model with the top-level provider and model fields (agents_models lists both)", key)
+			return fmt.Errorf("config.%s is not accepted: set the agent's provider and model with the top-level provider and model fields and set reasoning at the top level (see agents_models)", key)
 		}
 	}
 	return nil

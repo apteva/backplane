@@ -25,6 +25,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	sdk "github.com/apteva/app-sdk"
 )
 
 // POST /api/app-events/internal/emit
@@ -118,7 +120,10 @@ func (s *Server) handleAppEventEmit(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": true, "seq": 0})
 		return
 	}
-	duplicate, err := s.queueAppSubscriptionsWithID(AppEvent{App: appName, ProjectID: resolvedProject, InstallID: installID, Topic: body.Topic, Data: data, Time: time.Now().UTC()}, body.EventID)
+	var staged TelemetryEvent
+	// Trace metadata never changes the event payload or its idempotency key.
+	trace := sdk.ActivityTrace(sdk.WithActivityTrace(r.Context(), r.Header.Get(sdk.HeaderActivityTrace)))
+	duplicate, err := s.commitAppEvent(AppEvent{activityTrace: trace, App: appName, ProjectID: resolvedProject, InstallID: installID, Topic: body.Topic, Data: data, Time: time.Now().UTC()}, body.EventID, &staged)
 	if err != nil {
 		if errors.Is(err, errAppEventConflict) {
 			http.Error(w, err.Error(), 409)
@@ -133,6 +138,15 @@ func (s *Server) handleAppEventEmit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ev := s.appBus.Publish(appName, resolvedProject, installID, body.Topic, data, true)
+	ev.activityTrace = trace
+	if staged.ID != "" {
+		// Durable publishers may supply the trace via their manifest mapping.
+		var projected sdk.ActivityMetadata
+		if json.Unmarshal(staged.Data, &projected) == nil {
+			ev.activityTrace = projected.TraceID
+		}
+	}
+	s.eventActivity(ev, "published", 0)
 	if s.appEventDispatcher != nil {
 		s.appEventDispatcher.wakeOutbox()
 	}
