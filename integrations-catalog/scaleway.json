@@ -1148,6 +1148,7 @@
       "description": "Create and optionally install a Scaleway Elastic Metal dedicated server",
       "method": "POST",
       "path": "/baremetal/v1/zones/{zone}/servers",
+      "headers": { "Content-Type": "application/json" },
       "input_schema": {
         "type": "object",
         "properties": {
@@ -1160,7 +1161,7 @@
           "install": { "type": "object", "description": "OS installation including os_id, hostname, ssh_key_ids, user, and optional partitioning_schema" },
           "option_ids": { "type": "array", "items": { "type": "string" }, "default": [] },
           "protected": { "type": "boolean", "default": false },
-          "user_data": { "type": "object", "description": "BytesValue wrapper with a value field containing cloud-init" }
+          "user_data": { "type": "string", "description": "Base64-encoded cloud-init configuration or user-data script. Pass the encoded bytes directly as a JSON string, without a value wrapper." }
         },
         "required": ["zone", "offer_id", "name", "description"]
       }

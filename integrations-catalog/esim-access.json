@@ -1,0 +1,262 @@
+{
+  "slug": "esim-access",
+  "name": "eSIM Access",
+  "description": "Order travel eSIMs, retrieve installation details and profile numbers where available, top up data, check usage, and send SMS to eligible installed profiles.",
+  "logo": "https://www.google.com/s2/favicons?domain=esimaccess.com&sz=128",
+  "categories": ["telecom", "esim", "mobile-data", "sms"],
+  "base_url": "https://api.esimaccess.com/api/v1/open",
+  "auth": {
+    "types": ["api_key"],
+    "headers": {
+      "RT-AccessCode": "{{api_key}}",
+      "Accept": "application/json",
+      "Content-Type": "application/json"
+    },
+    "credential_fields": [
+      {"name": "api_key", "label": "API Key", "description": "RT-AccessCode from the eSIM Access developer console.", "type": "password", "required": true}
+    ]
+  },
+  "health_check": {
+    "tool": "get_balance",
+    "input": {},
+    "expect_status": [200]
+  },
+  "tools": [
+    {
+      "name": "get_balance",
+      "description": "Get the prepaid balance. eSIM Access reports amounts in 1/10000 currency units.",
+      "method": "POST",
+      "path": "/balance/query",
+      "response_error": {"type": "json_status", "code_path": "success", "success_codes": ["true"], "message_path": "errorMsg"},
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "list_locations",
+      "description": "List supported destinations and regions.",
+      "method": "POST",
+      "path": "/location/list",
+      "response_error": {"type": "json_status", "code_path": "success", "success_codes": ["true"], "message_path": "errorMsg"},
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      },
+      "request_transform": {"type": "json_wrap", "fields": []}
+    },
+    {
+      "name": "list_packages",
+      "description": "Browse base or top-up packages, including eligible SMS capability. For compatible top-ups, pass TOPUP and the profile ICCID.",
+      "method": "POST",
+      "path": "/package/list",
+      "response_error": {"type": "json_status", "code_path": "success", "success_codes": ["true"], "message_path": "errorMsg"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "locationCode": {"type": "string"},
+          "type": {"type": "string", "enum": ["BASE", "TOPUP"]},
+          "slug": {"type": "string"},
+          "packageCode": {"type": "string"},
+          "iccid": {"type": "string"},
+          "esimTranNo": {"type": "string"}
+        }
+      },
+      "request_transform": {"type": "json_wrap", "fields": ["locationCode", "type", "slug", "packageCode", "iccid", "esimTranNo"]}
+    },
+    {
+      "name": "order_esims",
+      "description": "Buy one or more eSIM profiles. Persist and reuse transactionId on retries. Poll list_esims with the returned order number for installation details.",
+      "method": "POST",
+      "path": "/esim/order",
+      "response_error": {"type": "json_status", "code_path": "success", "success_codes": ["true"], "message_path": "errorMsg"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "transactionId": {"type": "string"},
+          "amount": {"type": "integer", "minimum": 0},
+          "packageInfoList": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "packageCode": {"type": "string"},
+                "slug": {"type": "string"},
+                "count": {"type": "integer", "minimum": 1},
+                "price": {"type": "integer", "minimum": 0, "description": "Quoted unit price in the provider's 1/10000 currency units."},
+                "periodNum": {"type": "integer", "minimum": 1, "description": "Number of days for a daily plan."}
+              },
+              "required": ["count"],
+              "anyOf": [
+                {"required": ["packageCode"]},
+                {"required": ["slug"]}
+              ]
+            },
+            "minItems": 1
+          }
+        },
+        "required": ["transactionId", "packageInfoList"]
+      }
+    },
+    {
+      "name": "list_esims",
+      "description": "List allocated profiles and their activation details. Filter by order or profile. Eligible profiles can include MSISDN and SMS support.",
+      "method": "POST",
+      "path": "/esim/query",
+      "response_error": {"type": "json_status", "code_path": "success", "success_codes": ["true"], "message_path": "errorMsg"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "orderNo": {"type": "string"},
+          "iccid": {"type": "string", "description": "SIM ICCID."},
+          "esimTranNo": {"type": "string", "description": "eSIM transaction number returned by list_esims."},
+          "startTime": {"type": "string"},
+          "endTime": {"type": "string"},
+          "pager": {
+            "type": "object",
+            "properties": {
+              "pageNum": {"type": "integer", "minimum": 1, "maximum": 10000},
+              "pageSize": {"type": "integer", "minimum": 5, "maximum": 500}
+            },
+            "required": ["pageNum", "pageSize"]
+          }
+        },
+        "required": ["pager"]
+      }
+    },
+    {
+      "name": "get_data_usage",
+      "description": "Get reported data usage in bytes for up to ten profile transaction numbers. The provider updates usage periodically.",
+      "method": "POST",
+      "path": "/esim/usage/query",
+      "response_error": {"type": "json_status", "code_path": "success", "success_codes": ["true"], "message_path": "errorMsg"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "esimTranNoList": {
+            "type": "array",
+            "items": {"type": "string"},
+            "minItems": 1,
+            "maxItems": 10
+          }
+        },
+        "required": ["esimTranNoList"]
+      }
+    },
+    {
+      "name": "top_up_esim",
+      "description": "Buy a compatible top-up package for an existing profile. Reuse transactionId when retrying the same purchase.",
+      "method": "POST",
+      "path": "/esim/topup",
+      "response_error": {"type": "json_status", "code_path": "success", "success_codes": ["true"], "message_path": "errorMsg"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "iccid": {"type": "string", "description": "SIM ICCID."},
+          "esimTranNo": {"type": "string", "description": "eSIM transaction number returned by list_esims."},
+          "packageCode": {"type": "string"},
+          "slug": {"type": "string"},
+          "transactionId": {"type": "string"},
+          "amount": {"type": "integer", "minimum": 0}
+        },
+        "required": ["transactionId"],
+        "allOf": [
+          {"anyOf": [{"required": ["iccid"]}, {"required": ["esimTranNo"]}]},
+          {"anyOf": [{"required": ["packageCode"]}, {"required": ["slug"]}]}
+        ]
+      }
+    },
+    {
+      "name": "send_sms_to_esim",
+      "description": "Send an SMS to an installed profile with SMS reception enabled. Address it by ICCID or eSIM transaction number.",
+      "method": "POST",
+      "path": "/esim/sendSms",
+      "response_error": {"type": "json_status", "code_path": "success", "success_codes": ["true"], "message_path": "errorMsg"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "iccid": {"type": "string", "description": "SIM ICCID."},
+          "esimTranNo": {"type": "string", "description": "eSIM transaction number returned by list_esims."},
+          "message": {"type": "string", "minLength": 1, "maxLength": 500}
+        },
+        "required": ["message"],
+        "anyOf": [
+          {"required": ["iccid"]},
+          {"required": ["esimTranNo"]}
+        ]
+      }
+    },
+    {
+      "name": "cancel_esim",
+      "description": "Cancel an eligible unused profile.",
+      "method": "POST",
+      "path": "/esim/cancel",
+      "response_error": {"type": "json_status", "code_path": "success", "success_codes": ["true"], "message_path": "errorMsg"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "iccid": {"type": "string", "description": "SIM ICCID."},
+          "esimTranNo": {"type": "string", "description": "eSIM transaction number returned by list_esims."}
+        },
+        "anyOf": [
+          {"required": ["iccid"]},
+          {"required": ["esimTranNo"]}
+        ]
+      }
+    },
+    {
+      "name": "suspend_esim",
+      "description": "Suspend connectivity for a profile.",
+      "method": "POST",
+      "path": "/esim/suspend",
+      "response_error": {"type": "json_status", "code_path": "success", "success_codes": ["true"], "message_path": "errorMsg"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "iccid": {"type": "string", "description": "SIM ICCID."},
+          "esimTranNo": {"type": "string", "description": "eSIM transaction number returned by list_esims."}
+        },
+        "anyOf": [
+          {"required": ["iccid"]},
+          {"required": ["esimTranNo"]}
+        ]
+      }
+    },
+    {
+      "name": "resume_esim",
+      "description": "Restore connectivity for a suspended profile.",
+      "method": "POST",
+      "path": "/esim/unsuspend",
+      "response_error": {"type": "json_status", "code_path": "success", "success_codes": ["true"], "message_path": "errorMsg"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "iccid": {"type": "string", "description": "SIM ICCID."},
+          "esimTranNo": {"type": "string", "description": "eSIM transaction number returned by list_esims."}
+        },
+        "anyOf": [
+          {"required": ["iccid"]},
+          {"required": ["esimTranNo"]}
+        ]
+      }
+    },
+    {
+      "name": "revoke_esim",
+      "description": "Permanently revoke an active profile and remove its associated service. This does not issue a refund.",
+      "method": "POST",
+      "path": "/esim/revoke",
+      "response_error": {"type": "json_status", "code_path": "success", "success_codes": ["true"], "message_path": "errorMsg"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "iccid": {"type": "string", "description": "SIM ICCID."},
+          "esimTranNo": {"type": "string", "description": "eSIM transaction number returned by list_esims."}
+        },
+        "anyOf": [
+          {"required": ["iccid"]},
+          {"required": ["esimTranNo"]}
+        ]
+      }
+    }
+  ]
+}

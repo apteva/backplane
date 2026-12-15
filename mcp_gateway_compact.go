@@ -309,6 +309,7 @@ func compactGatewayAgent(value any, includeDirective bool, args map[string]any) 
 				out["settings"] = readOnlyAgentConfig(config)
 			}
 			// The same names agents_update and agents_models use.
+			out["reasoning"] = configuredReasoning(rawConfig)
 			if provider := configuredAgentDefaultProvider(rawConfig); provider != "" {
 				out["provider"] = provider
 				if model := configuredAgentModelOverride(rawConfig, provider); model != "" {

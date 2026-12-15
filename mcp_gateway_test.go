@@ -921,6 +921,11 @@ func TestGatewayAppDiscoveryExplainsAttachmentAndPreservesDescription(t *testing
 	s := newTestServer(t)
 	ensureTestAdmin(t, s)
 	install := seedAppWithTools(t, s, "processes", "", []string{"processes_get"})
+	// Keep the fixture local. A background registry refresh between apps_list
+	// and apps_get could otherwise replace its description with the real one.
+	if _, err := s.store.db.Exec("UPDATE apps SET source = 'builtin' WHERE name = 'processes'"); err != nil {
+		t.Fatal(err)
+	}
 	ts := newGatewayAppAPITestServer(s)
 	defer ts.Close()
 	client := gatewayAPIClient{baseURL: ts.URL + "/api", userID: 1, instanceSecret: s.instanceSecret}

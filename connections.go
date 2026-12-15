@@ -27,6 +27,8 @@ import (
 	"time"
 )
 
+var integrationHostCredentialRE = regexp.MustCompile(`\{\{credential\.(\w+)\}\}`)
+
 // binaryMIMEPrefixes — kept in sync with integrations/src/http-executor.ts
 // so the Go integration runner classifies the same response bodies as
 // binary that the TS one does. Binary responses are base64-wrapped in
@@ -2105,6 +2107,13 @@ func executeIntegrationToolOnce(app *AppTemplate, tool *AppToolDef, credentials 
 	if app != nil && app.Slug == integrationOpenAICodexSlug {
 		return executeOpenAICodexIntegrationTool(app, tool, credentials, input, requestCtx)
 	}
+	if app != nil && app.Runtime != nil && app.Runtime.Role == "realtime" {
+		for _, ref := range integrationHostCredentialRE.FindAllStringSubmatch(app.BaseURL, -1) {
+			if !integrationHostnameLabel.MatchString(credentials[ref[1]]) {
+				return nil, fmt.Errorf("invalid voice endpoint field %s", ref[1])
+			}
+		}
+	}
 	if app != nil && app.Slug == "openstreetmap-overpass" {
 		fields := normalizeCredentials(credentials)
 		contact := fields["contact_email"]
@@ -3121,7 +3130,7 @@ func (s *Server) handleCreateConnection(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "app not found in catalog", http.StatusNotFound)
 		return
 	}
-	if app.Runtime != nil && strings.EqualFold(app.Runtime.Role, "llm") && !s.requireCapability(w, r, "provider_management") {
+	if app.Runtime != nil && (strings.EqualFold(app.Runtime.Role, "llm") || app.Runtime.Role == "realtime") && !s.requireCapability(w, r, "provider_management") {
 		return
 	}
 	if connectionUsesLocalCLI(app) {

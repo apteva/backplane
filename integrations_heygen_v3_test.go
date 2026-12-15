@@ -40,12 +40,19 @@ func heygenV3Catalog(t *testing.T) *AppTemplate {
 
 func TestHeyGenV3Requests(t *testing.T) {
 	scene := map[string]any{"type": "avatar_video", "input": map[string]any{"type": "avatar", "avatar_id": "avatar", "script": "Hello"}}
+	engine := map[string]any{"type": "heygen-avatar-6-turbo"}
+	image := map[string]any{"type": "image", "image": map[string]any{"type": "url", "url": "https://example.com/image.jpg"}, "audio_asset_id": "audio", "engine": engine, "service_tier": "fast"}
+	fastScene := map[string]any{"type": "avatar_video", "input": map[string]any{"type": "avatar", "avatar_id": "look", "audio_asset_id": "speech", "engine": engine}}
 	srt := map[string]any{"type": "url", "url": "https://example.com/corrected.srt"}
 	for _, tc := range []struct {
 		name, method, path string
 		input, body        map[string]any
 		idempotency        string
 	}{
+		{"create_video", "POST", "/v3/videos", image, image, ""},
+		{"create_video_batch", "POST", "/v3/videos/batches", map[string]any{"videos": []any{image}, "idempotency_key": "batch:1"}, map[string]any{"videos": []any{image}}, "batch:1"},
+		{"get_video_batch", "GET", "/v3/videos/batches/b1", map[string]any{"batch_id": "b1"}, nil, ""},
+		{"generate_studio_video", "POST", "/v3/videos", map[string]any{"service_tier": "fast", "scenes": []any{fastScene}}, map[string]any{"type": "studio", "service_tier": "fast", "scenes": []any{fastScene}}, ""},
 		{"generate_studio_video", "POST", "/v3/videos", map[string]any{"title": "Report", "scenes": []any{scene}, "idempotency_key": "studio:1"}, map[string]any{"type": "studio", "title": "Report", "scenes": []any{scene}}, "studio:1"},
 		{"create_webm_video", "POST", "/v3/videos", map[string]any{"avatar_id": "avatar", "script": "Hello", "background": "ignored"}, map[string]any{"type": "avatar", "output_format": "webm", "avatar_id": "avatar", "script": "Hello"}, ""},
 		{"upload_proofread_srt", "PUT", "/v3/video-translations/proofreads/proof/srt", map[string]any{"proofread_id": "proof", "srt": srt}, map[string]any{"srt": srt}, ""},

@@ -313,12 +313,12 @@ func (s *Server) handleMarketplace(w http.ResponseWriter, r *http.Request) {
 	if projectID != "" {
 		installRows, qerr = s.store.dbQueryContext(r.Context(),
 			`SELECT a.name FROM apps a JOIN app_installs i ON i.app_id = a.id
-			 WHERE i.project_id = '' OR i.project_id = ?`, projectID)
+			 WHERE i.owner_install_id=0 AND i.private=0 AND (i.project_id = '' OR i.project_id = ?)`, projectID)
 	} else {
 		// No project context (rare — pre-project view, admin tools).
 		// Fall back to the unfiltered "any install anywhere" view.
 		installRows, qerr = s.store.dbQueryContext(r.Context(),
-			`SELECT a.name FROM apps a JOIN app_installs i ON i.app_id = a.id`)
+			`SELECT a.name FROM apps a JOIN app_installs i ON i.app_id = a.id WHERE i.owner_install_id=0 AND i.private=0`)
 	}
 	if qerr == nil {
 		for installRows.Next() {

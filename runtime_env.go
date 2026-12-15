@@ -338,6 +338,13 @@ func (s *Server) runtimeAppFor(conn runtimeConnection) *AppTemplate {
 }
 
 func runtimeSupported(runtime *AppRuntimeConfig) bool {
+	if runtime != nil && runtime.Role == "realtime" {
+		switch runtime.ProviderKey {
+		case "phonic-realtime", "rime-realtime", "livekit-realtime", "aws-bedrock-realtime", "alibaba-model-studio-realtime":
+			return runtime.Realtime != nil && runtime.Realtime.ProviderKey == runtime.ProviderKey && runtime.Realtime.DefaultModel != ""
+		}
+		return false
+	}
 	return runtime != nil && (!strings.EqualFold(runtime.Role, "llm") || isLLMKey(runtime.ProviderKey))
 }
 
@@ -365,6 +372,7 @@ func (s *Server) runtimeEnvFromConnections(userID int64, existing map[string]str
 		return nil, err
 	}
 	env := map[string]string{}
+	voiceKeys := map[string]bool{}
 	for _, conn := range conns {
 		app := s.runtimeAppFor(conn)
 		if app == nil || conn.protected() {
@@ -375,6 +383,14 @@ func (s *Server) runtimeEnvFromConnections(userID int64, existing map[string]str
 			// One unreadable connection must not stop an agent booting on
 			// the others. The provider path behaved the same way.
 			continue
+		}
+		// Never combine an optional session token from a lower-priority
+		// connection with the selected provider's access key.
+		if app.Runtime.Role == "realtime" {
+			if voiceKeys[app.Runtime.ProviderKey] {
+				continue
+			}
+			voiceKeys[app.Runtime.ProviderKey] = true
 		}
 		migrated := conn.LegacyProviderID != 0
 		rendered := renderRuntimeEnv(app.Runtime, src)
@@ -472,6 +488,21 @@ func (s *Server) runtimePoolFromConnections(userID int64, shadowed map[string]bo
 	var pool, codexPool []ProviderInfo
 	for _, conn := range conns {
 		app := s.runtimeAppFor(conn)
+		if app != nil && app.Runtime.Role == "realtime" {
+			key, catalog := app.Runtime.ProviderKey, app.Runtime.Realtime
+			if claimed[key] {
+				continue
+			}
+			if _, err := buildRuntimeSources(conn, s.secret); err != nil {
+				continue
+			}
+			claimed[key] = true
+			model := catalog.DefaultModel
+			info := ProviderInfo{Type: key, ModelLarge: model, ModelMedium: model, ModelSmall: model, Realtime: catalog}
+			info.RealtimeVoice = realtimeDefaultVoice(info, model)
+			pool = append(pool, info)
+			continue
+		}
 		if app == nil || !strings.EqualFold(app.Runtime.Role, "llm") {
 			continue
 		}
@@ -519,6 +550,7 @@ func (s *Server) runtimePoolFromConnections(userID int64, shadowed map[string]bo
 		availableModels := s.hydrateRuntimeModels(conn, app, src, state)
 
 		info := ProviderInfo{
+			reasoningCatalog:    func(ctx context.Context) ([]ModelInfo, error) { return s.runtimeCatalogModels(ctx, app, src, false) },
 			Type:                providerKey,
 			ServiceTier:         stringValue(state["service_tier"]),
 			ServiceTiers:        app.Runtime.ServiceTiers,

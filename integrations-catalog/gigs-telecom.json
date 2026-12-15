@@ -1,0 +1,503 @@
+{
+  "slug": "gigs-telecom",
+  "name": "Gigs Telecom",
+  "description": "Provision SIM and eSIM subscriptions using the Gigs Core API. Manage eligible mobile numbers, porting, voice, SMS and data allowances, and subscription usage.",
+  "logo": "https://www.google.com/s2/favicons?domain=gigs.com&sz=128",
+  "categories": ["telecom", "esim", "mobile-data", "phone-numbers", "voice", "sms"],
+  "base_url": "https://api.gigs.com/projects/{{credential.project_id}}",
+  "auth": {
+    "types": ["bearer"],
+    "headers": {
+      "Authorization": "Bearer {{api_key}}",
+      "Accept": "application/json",
+      "Content-Type": "application/json"
+    },
+    "credential_fields": [
+      {"name": "api_key", "label": "API Key", "description": "Project-scoped Gigs API key issued in the Gigs Dashboard.", "type": "password", "required": true},
+      {"name": "project_id", "label": "Project ID", "description": "Gigs project identifier belonging to this API key.", "type": "text", "required": true}
+    ]
+  },
+  "health_check": {
+    "tool": "get_project",
+    "input": {},
+    "expect_status": [200]
+  },
+  "tools": [
+    {
+      "name": "get_project",
+      "description": "Verify the current Gigs project and API key.",
+      "method": "GET",
+      "path": "",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "list_plans",
+      "description": "List Gigs plans with coverage and data, SMS and voice allowances.",
+      "method": "GET",
+      "path": "/plans",
+      "query_params": ["provider", "simType", "status", "coverageCountry", "after", "before", "limit"],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "provider": {"type": "string", "description": "Comma-separated network provider IDs."},
+          "simType": {"type": "string", "description": "Comma-separated SIM types such as eSIM and pSIM."},
+          "status": {"type": "string", "description": "Comma-separated plan statuses."},
+          "coverageCountry": {"type": "string", "description": "Comma-separated ISO country codes."},
+          "after": {"type": "string"},
+          "before": {"type": "string"},
+          "limit": {"type": "integer", "minimum": 1}
+        }
+      }
+    },
+    {
+      "name": "get_plan",
+      "description": "Read an eligible plan's coverage, SIM type and allowances.",
+      "method": "GET",
+      "path": "/plans/{plan}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "plan": {"type": "string"}
+        },
+        "required": ["plan"]
+      }
+    },
+    {
+      "name": "list_users",
+      "description": "List users in the project.",
+      "method": "GET",
+      "path": "/users",
+      "query_params": ["after", "before", "limit"],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "after": {"type": "string"},
+          "before": {"type": "string"},
+          "limit": {"type": "integer", "minimum": 1}
+        }
+      }
+    },
+    {
+      "name": "get_user",
+      "description": "Get the user associated with a subscription or SIM.",
+      "method": "GET",
+      "path": "/users/{user}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "user": {"type": "string"}
+        },
+        "required": ["user"]
+      }
+    },
+    {
+      "name": "create_user",
+      "description": "Create the user who will own the subscription.",
+      "method": "POST",
+      "path": "/users",
+      "header_params": {"idempotency_key": "Idempotency-Key"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "email": {"type": "string", "format": "email"},
+          "fullName": {"type": "string"},
+          "birthday": {"type": "string", "format": "date"},
+          "preferredLocale": {"type": "string"},
+          "metadata": {"type": "object"},
+          "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 255, "description": "Unique key for this operation. Reuse it for retries."}
+        },
+        "required": ["email", "idempotency_key"]
+      }
+    },
+    {
+      "name": "list_user_addresses",
+      "description": "List the addresses available for SIM subscriptions owned by a user.",
+      "method": "GET",
+      "path": "/users/{user}/addresses",
+      "query_params": ["after", "before", "limit"],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "user": {"type": "string"},
+          "after": {"type": "string"},
+          "before": {"type": "string"},
+          "limit": {"type": "integer", "minimum": 1}
+        },
+        "required": ["user"]
+      }
+    },
+    {
+      "name": "create_user_address",
+      "description": "Create an address for a user when the selected subscription plan requires one.",
+      "method": "POST",
+      "path": "/users/{user}/addresses",
+      "header_params": {"idempotency_key": "Idempotency-Key"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "user": {"type": "string"},
+          "line1": {"type": "string"},
+          "line2": {"type": "string"},
+          "city": {"type": "string"},
+          "country": {"type": "string", "description": "ISO 3166-1 alpha-2 country code."},
+          "state": {"type": "string", "description": "State or province code when required by the country."},
+          "postalCode": {"type": "string"},
+          "idempotency_key": {"type": "string", "minLength": 1, "description": "Unique key for this operation. Reuse it when retrying the same request."}
+        },
+        "required": ["user", "line1", "city", "country"]
+      }
+    },
+    {
+      "name": "list_sims",
+      "description": "List SIMs and eSIMs by SIM type, owner or status.",
+      "method": "GET",
+      "path": "/sims",
+      "query_params": ["provider", "status", "type", "user", "after", "before", "limit"],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "provider": {"type": "string", "description": "Comma-separated network provider IDs."},
+          "status": {"type": "string", "description": "Comma-separated SIM statuses."},
+          "type": {"type": "string", "enum": ["eSIM", "pSIM"]},
+          "user": {"type": "string"},
+          "after": {"type": "string"},
+          "before": {"type": "string"},
+          "limit": {"type": "integer", "minimum": 1}
+        }
+      }
+    },
+    {
+      "name": "get_sim",
+      "description": "Read a SIM or eSIM and its lifecycle state.",
+      "method": "GET",
+      "path": "/sims/{sim}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "sim": {"type": "string"}
+        },
+        "required": ["sim"]
+      }
+    },
+    {
+      "name": "get_esim_profile",
+      "description": "Get an eligible eSIM's profile and installation details.",
+      "method": "GET",
+      "path": "/sims/{sim}/eSimProfile",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "sim": {"type": "string"}
+        },
+        "required": ["sim"]
+      }
+    },
+    {
+      "name": "get_sim_credentials",
+      "description": "Retrieve SIM credentials including QR and activation data when available.",
+      "method": "GET",
+      "path": "/sims/{sim}/credentials",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "sim": {"type": "string"}
+        },
+        "required": ["sim"]
+      }
+    },
+    {
+      "name": "suspend_sim",
+      "description": "Suspend connectivity for a SIM.",
+      "method": "POST",
+      "path": "/sims/{sim}/suspend",
+      "header_params": {"idempotency_key": "Idempotency-Key"},
+      "body_none": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "sim": {"type": "string"},
+          "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 255, "description": "Unique key for this operation. Reuse it for retries."}
+        },
+        "required": ["sim"]
+      }
+    },
+    {
+      "name": "resume_sim",
+      "description": "Restore connectivity for a suspended SIM.",
+      "method": "POST",
+      "path": "/sims/{sim}/unsuspend",
+      "header_params": {"idempotency_key": "Idempotency-Key"},
+      "body_none": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "sim": {"type": "string"},
+          "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 255, "description": "Unique key for this operation. Reuse it for retries."}
+        },
+        "required": ["sim"]
+      }
+    },
+    {
+      "name": "create_subscription",
+      "description": "Provision a new subscription for an existing user and plan, or restart an ended subscription. Use sim=auto to provision a new eSIM. Voice plans may attach a phone number.",
+      "method": "POST",
+      "path": "/subscriptions",
+      "header_params": {"idempotency_key": "Idempotency-Key"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "plan": {"type": "string"},
+          "user": {"type": "string"},
+          "sim": {"type": "string", "description": "Use auto for a new eSIM on an eligible plan, preferLastUsed to reuse an eligible profile, or supply an existing SIM ID."},
+          "fromSubscription": {"type": "string", "description": "Ended subscription to restart with its existing details and phone number."},
+          "porting": {"type": "string"},
+          "userAddress": {"type": "string"},
+          "device": {"type": "string"},
+          "deviceModel": {"type": "string"},
+          "metadata": {"type": "object"},
+          "billing": {"type": "object"},
+          "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 255, "description": "Unique key for this operation. Reuse it for retries."}
+        },
+        "required": ["idempotency_key"],
+        "anyOf": [
+          {"required": ["plan", "user"]},
+          {"required": ["fromSubscription"]}
+        ]
+      }
+    },
+    {
+      "name": "list_subscriptions",
+      "description": "List subscriptions and their SIM, plan, status and phone number where assigned.",
+      "method": "GET",
+      "path": "/subscriptions",
+      "query_params": ["user", "plan", "sim", "status", "after", "before", "limit"],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "user": {"type": "string"},
+          "plan": {"type": "string"},
+          "sim": {"type": "string"},
+          "status": {"type": "string", "description": "Comma-separated subscription statuses."},
+          "after": {"type": "string"},
+          "before": {"type": "string"},
+          "limit": {"type": "integer", "minimum": 1}
+        }
+      }
+    },
+    {
+      "name": "get_subscription",
+      "description": "Get activation status, attached number on a voice plan, and plan details.",
+      "method": "GET",
+      "path": "/subscriptions/{subscription}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "subscription": {"type": "string"}
+        },
+        "required": ["subscription"]
+      }
+    },
+    {
+      "name": "cancel_subscription",
+      "description": "Schedule cancellation for a subscription.",
+      "method": "POST",
+      "path": "/subscriptions/{subscription}/cancel",
+      "header_params": {"idempotency_key": "Idempotency-Key"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "subscription": {"type": "string"},
+          "cancellationDetails": {"type": "object"},
+          "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 255, "description": "Unique key for this operation. Reuse it for retries."}
+        },
+        "required": ["subscription"]
+      }
+    },
+    {
+      "name": "resume_subscription",
+      "description": "Resume a canceled subscription.",
+      "method": "POST",
+      "path": "/subscriptions/{subscription}/resume",
+      "header_params": {"idempotency_key": "Idempotency-Key"},
+      "body_none": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "subscription": {"type": "string"},
+          "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 255, "description": "Unique key for this operation. Reuse it for retries."}
+        },
+        "required": ["subscription"]
+      }
+    },
+    {
+      "name": "get_subscription_usage",
+      "description": "Get reported data, text and voice usage for a subscription.",
+      "method": "GET",
+      "path": "/subscriptions/{subscription}/usage",
+      "query_params": ["period", "start", "end", "aggregation"],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "subscription": {"type": "string"},
+          "period": {"type": "integer"},
+          "start": {"type": "string", "format": "date-time"},
+          "end": {"type": "string", "format": "date-time"},
+          "aggregation": {"type": "string", "description": "Aggregation reported by Gigs, such as daily, period, country, roaming or a supported pair."}
+        },
+        "required": ["subscription"]
+      }
+    },
+    {
+      "name": "list_usage_balances",
+      "description": "List usage balances for the selected subscription, period or add-on.",
+      "method": "GET",
+      "path": "/usageBalances",
+      "query_params": ["subscription", "subscriptionPeriod", "subscriptionAddon", "after", "before", "limit"],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "subscription": {"type": "string"},
+          "subscriptionPeriod": {"type": "string"},
+          "subscriptionAddon": {"type": "string"},
+          "after": {"type": "string"},
+          "before": {"type": "string"},
+          "limit": {"type": "integer", "minimum": 1}
+        }
+      }
+    },
+    {
+      "name": "list_addons",
+      "description": "List available add-ons, including additional allowances, for a plan.",
+      "method": "GET",
+      "path": "/addons",
+      "query_params": ["plan", "provider", "type", "status", "recurrenceType", "coverageCountry", "after", "before", "limit"],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "plan": {"type": "string"},
+          "provider": {"type": "string"},
+          "type": {"type": "string"},
+          "status": {"type": "string"},
+          "recurrenceType": {"type": "string"},
+          "coverageCountry": {"type": "string", "description": "Comma-separated country codes."},
+          "after": {"type": "string"},
+          "before": {"type": "string"},
+          "limit": {"type": "integer", "minimum": 1}
+        }
+      }
+    },
+    {
+      "name": "purchase_subscription_addon",
+      "description": "Purchase an eligible add-on for a subscription.",
+      "method": "POST",
+      "path": "/subscriptionAddons",
+      "header_params": {"idempotency_key": "Idempotency-Key"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "addon": {"type": "string"},
+          "subscription": {"type": "string"},
+          "billing": {"type": "object"},
+          "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 255, "description": "Unique key for this operation. Reuse it for retries."}
+        },
+        "required": ["addon", "subscription", "idempotency_key"]
+      }
+    },
+    {
+      "name": "list_portings",
+      "description": "List phone-number porting requests.",
+      "method": "GET",
+      "path": "/portings",
+      "query_params": ["subscription", "user", "status", "after", "before", "limit"],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "subscription": {"type": "string"},
+          "user": {"type": "string"},
+          "status": {"type": "string", "description": "Comma-separated porting statuses."},
+          "after": {"type": "string"},
+          "before": {"type": "string"},
+          "limit": {"type": "integer", "minimum": 1}
+        }
+      }
+    },
+    {
+      "name": "get_porting",
+      "description": "Get status for a phone-number porting request.",
+      "method": "GET",
+      "path": "/portings/{porting}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "porting": {"type": "string"}
+        },
+        "required": ["porting"]
+      }
+    },
+    {
+      "name": "create_porting",
+      "description": "Create a request to bring an existing phone number. Carrier-specific account and address information may be required.",
+      "method": "POST",
+      "path": "/portings",
+      "header_params": {"idempotency_key": "Idempotency-Key"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "phoneNumber": {"type": "string", "description": "Telephone number in E.164 format."},
+          "provider": {"type": "string"},
+          "user": {"type": "string"},
+          "accountNumber": {"type": "string"},
+          "accountPin": {"type": "string"},
+          "accountType": {"type": "string", "enum": ["prepaidUnregistered", "prepaidRegistered", "postpaidSingle", "postpaidMulti"]},
+          "address": {"type": "object"},
+          "behavior": {"type": "string", "enum": ["cancelOnly", "portIn"]},
+          "billingPin": {"type": "string"},
+          "birthday": {"type": "string", "format": "date"},
+          "donorProvider": {"type": "string"},
+          "donorProviderApproval": {"type": "boolean"},
+          "firstName": {"type": "string"},
+          "lastName": {"type": "string"},
+          "requestBehavior": {"type": "string", "enum": ["automatic", "manual"]},
+          "scheduledOn": {"type": "string", "format": "date"},
+          "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 255, "description": "Unique key for this operation. Reuse it for retries."}
+        },
+        "required": ["phoneNumber", "provider", "user", "idempotency_key"]
+      }
+    },
+    {
+      "name": "request_porting",
+      "description": "Submit a draft porting request to the carrier.",
+      "method": "POST",
+      "path": "/portings/{porting}/request",
+      "header_params": {"idempotency_key": "Idempotency-Key"},
+      "body_none": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "porting": {"type": "string"},
+          "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 255, "description": "Unique key for this operation. Reuse it for retries."}
+        },
+        "required": ["porting"]
+      }
+    },
+    {
+      "name": "port_number_into_subscription",
+      "description": "Port a phone number into an eligible subscription using its existing porting request.",
+      "method": "POST",
+      "path": "/subscriptions/{subscription}/portIn",
+      "header_params": {"idempotency_key": "Idempotency-Key"},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "subscription": {"type": "string"},
+          "porting": {"type": "string"},
+          "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 255, "description": "Unique key for this operation. Reuse it for retries."}
+        },
+        "required": ["subscription", "porting", "idempotency_key"]
+      }
+    }
+  ]
+}

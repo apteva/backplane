@@ -1,0 +1,148 @@
+{
+  "slug": "megaesim",
+  "name": "MegaEsim",
+  "description": "Browse wholesale travel eSIM plans, buy and deliver eSIMs, and check prepaid balance and supported network usage.",
+  "logo": "https://www.google.com/s2/favicons?domain=megaesim.us&sz=128",
+  "categories": ["telecom", "esim", "mobile-data"],
+  "base_url": "https://api.megaesim.us/api/v1",
+  "auth": {
+    "types": ["bearer"],
+    "headers": {
+      "Authorization": "Bearer {{api_key}}",
+      "Accept": "application/json",
+      "Content-Type": "application/json"
+    },
+    "credential_fields": [
+      {"name": "api_key", "label": "API Key", "description": "MegaEsim developer API key. The key selects live or sandbox mode.", "type": "password", "required": true}
+    ]
+  },
+  "health_check": {
+    "tool": "get_account",
+    "input": {},
+    "expect_status": [200]
+  },
+  "tools": [
+    {
+      "name": "get_account",
+      "description": "Verify your API key and retrieve account details.",
+      "method": "GET",
+      "path": "/me",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "list_plans",
+      "description": "List available wholesale plans with coverage, activation options and your account pricing.",
+      "method": "GET",
+      "path": "/plans",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "get_plan",
+      "description": "Get a plan by its numeric plan ID.",
+      "method": "GET",
+      "path": "/plans/{id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer", "minimum": 1}
+        },
+        "required": ["id"]
+      }
+    },
+    {
+      "name": "get_wallet",
+      "description": "Read the prepaid balance and recent transactions.",
+      "method": "GET",
+      "path": "/wallet",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "list_orders",
+      "description": "List orders and fulfillment statuses.",
+      "method": "GET",
+      "path": "/orders",
+      "query_params": ["limit"],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "limit": {"type": "integer", "minimum": 1, "maximum": 100}
+        }
+      }
+    },
+    {
+      "name": "order_esim",
+      "description": "Buy a plan using the prepaid wallet. Reuse idempotencyKey on retry and poll get_order if fulfillment is pending.",
+      "method": "POST",
+      "path": "/orders",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "planId": {"type": "integer", "minimum": 1},
+          "deliveryEmail": {"type": "string", "format": "email"},
+          "customerNote": {"type": "string", "maxLength": 500},
+          "idempotencyKey": {"type": "string", "description": "Unique per intended order. Reuse the same value on retry."},
+          "activation": {
+            "type": "object",
+            "properties": {
+              "startDate": {"type": "string", "format": "date"},
+              "durationMonths": {"type": "integer", "enum": [1, 2, 3]}
+            },
+            "required": ["startDate", "durationMonths"],
+            "description": "Optional scheduled activation for plans that advertise support. Dates use Europe/Bucharest."
+          }
+        },
+        "required": ["planId", "idempotencyKey"]
+      }
+    },
+    {
+      "name": "get_order",
+      "description": "Get an order and check fulfillment.",
+      "method": "GET",
+      "path": "/orders/{id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer", "minimum": 1}
+        },
+        "required": ["id"]
+      }
+    },
+    {
+      "name": "get_order_esim",
+      "description": "Get the delivered profile's ICCID, QR payload and activation details. Poll the order if delivery is pending.",
+      "method": "GET",
+      "path": "/orders/{id}/esim",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer", "minimum": 1}
+        },
+        "required": ["id"]
+      }
+    },
+    {
+      "name": "get_esim_usage",
+      "description": "Get usage, activation and expiry for an ICCID on a supported network. Use refresh=1 for a live upstream read.",
+      "method": "GET",
+      "path": "/esims/{iccid}/usage",
+      "query_params": ["refresh"],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "iccid": {"type": "string"},
+          "refresh": {"type": "integer", "enum": [1]}
+        },
+        "required": ["iccid"]
+      }
+    }
+  ]
+}

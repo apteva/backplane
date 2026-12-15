@@ -669,6 +669,10 @@ func (s *Server) GetProviderPool(userID int64, projectID ...string) []ProviderIn
 			ModelCapabilities: modelCapabilities,
 		}
 		if providerKey == "openai-codex" {
+			token, account := stringFromNested(data, "credentials", "access_token"), codexAccountIDFromState(data)
+			info.reasoningCatalog = func(ctx context.Context) ([]ModelInfo, error) {
+				return fetchCodexModelCatalog(ctx, token, account, false)
+			}
 			codexPool = append(codexPool, info)
 			continue
 		}
@@ -689,7 +693,17 @@ func (s *Server) GetProviderPool(userID int64, projectID ...string) []ProviderIn
 		}
 		return a.id < b.id
 	})
-	combined := append(pool, codexPool...)
+	// Standalone voice connections must never displace a text default.
+	var standalone []ProviderInfo
+	textPool := pool[:0]
+	for _, info := range pool {
+		if isRealtimeProviderType(info.Type) {
+			standalone = append(standalone, info)
+		} else {
+			textPool = append(textPool, info)
+		}
+	}
+	combined := append(textPool, codexPool...)
 	if hasManaged {
 		combined = append([]ProviderInfo{managed}, combined...)
 	}
@@ -719,7 +733,7 @@ func (s *Server) GetProviderPool(userID int64, projectID ...string) []ProviderIn
 			realtimeCompanions = append(realtimeCompanions, ProviderInfo{
 				Type: "xai-realtime", ModelLarge: "grok-voice-latest",
 				ModelMedium: "grok-voice-latest", ModelSmall: "grok-voice-latest",
-				RealtimeVoice: "eve",
+				RealtimeVoice: "eve", Realtime: info.Realtime,
 			})
 		case "google":
 			catalog := s.realtimeCatalogForProvider("google")
@@ -734,7 +748,7 @@ func (s *Server) GetProviderPool(userID int64, projectID ...string) []ProviderIn
 			})
 		}
 	}
-	return append(combined, realtimeCompanions...)
+	return append(append(combined, realtimeCompanions...), standalone...)
 }
 
 func (s *Server) persistCodexCatalogState(userID int64, provider *Provider, models []ModelInfo) error {

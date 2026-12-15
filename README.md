@@ -183,6 +183,30 @@ Each core instance gets an `apteva-server` MCP gateway injected automatically. T
 
 The agent can manage its own integrations and connections.
 
+### Per-agent reasoning effort
+
+New and existing agents default to **Auto**. Core can choose the effort as it
+works or leave it to the provider. Selecting a model alone keeps this behavior.
+In the Dashboard, choose **Reasoning effort** when creating or editing an agent.
+
+For MCP, use `agents_models` to check the selected model's
+`capabilities.supported_reasoning_levels`. For example, if the model advertises
+Medium, pass these arguments to `agents_update` with the target agent's ID.
+
+```json
+{"id": 42, "provider": "openai-codex", "model": "gpt-6.3-astra", "reasoning": "medium"}
+```
+
+`agents_create` accepts the same provider, model and reasoning fields.
+Omitting `reasoning` on update preserves the saved choice. To restore automatic
+effort while keeping the model, send `{"id": 42, "reasoning": "auto"}`.
+Use `agents_get` to verify the saved choice.
+
+The setting applies to subsequent calls on threads that inherit the agent's
+effort. Threads with their own explicit reasoning setting keep it. A running
+agent on an older Core needs a restart with the updated binary before it can
+accept an explicit effort.
+
 ## Configuration
 
 | Env Var | Default | Description |

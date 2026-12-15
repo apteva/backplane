@@ -1,0 +1,136 @@
+{
+  "slug": "alibaba-model-studio",
+  "name": "Alibaba Cloud Model Studio",
+  "description": "Run Qwen inference and use Qwen Audio Live for duplex voice. Use the workspace ID and region from the Model Studio endpoint.",
+  "logo": "https://www.google.com/s2/favicons?domain=alibabacloud.com&sz=128",
+  "categories": [
+    "ai",
+    "voice",
+    "realtime"
+  ],
+  "base_url": "https://{{credential.workspace_id}}.{{credential.region}}.maas.aliyuncs.com/compatible-mode/v1",
+  "auth": {
+    "types": [
+      "api_key"
+    ],
+    "headers": {
+      "Authorization": "Bearer {{api_key}}"
+    },
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API key",
+        "type": "password",
+        "required": true
+      },
+      {
+        "name": "workspace_id",
+        "label": "Workspace ID",
+        "type": "text",
+        "required": true
+      },
+      {
+        "name": "region",
+        "label": "Workspace endpoint region (e.g. ap-southeast-1)",
+        "type": "text",
+        "required": true
+      }
+    ]
+  },
+  "tools": [
+    {
+      "name": "chat_completion",
+      "description": "Generate a non-streaming response with a workspace model and optional function tools.",
+      "method": "POST",
+      "path": "/chat/completions",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "temperature": {
+            "type": "number"
+          },
+          "max_tokens": {
+            "type": "integer"
+          },
+          "enable_thinking": {
+            "type": "boolean"
+          },
+          "response_format": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "messages"
+        ]
+      }
+    },
+    {
+      "name": "create_embedding",
+      "description": "Create embeddings for a list of input strings.",
+      "method": "POST",
+      "path": "/embeddings",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "input": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dimensions": {
+            "type": "integer"
+          },
+          "encoding_format": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "input"
+        ]
+      }
+    }
+  ],
+  "runtime": {
+    "role": "realtime",
+    "provider_key": "alibaba-model-studio-realtime",
+    "env": {
+      "MODEL_STUDIO_API_KEY": "{{credentials.api_key}}",
+      "MODEL_STUDIO_WORKSPACE_ID": "{{credentials.workspace_id}}",
+      "MODEL_STUDIO_REGION": "{{credentials.region}}"
+    },
+    "realtime": {
+      "provider_key": "alibaba-model-studio-realtime",
+      "default_model": "qwen-audio-3.1-live",
+      "models": [
+        {
+          "id": "qwen-audio-3.1-live",
+          "name": "Qwen Audio Live (4.0 duplex preview)",
+          "available": true,
+          "default_voice": "zhixia"
+        }
+      ],
+      "voices": []
+    }
+  }
+}

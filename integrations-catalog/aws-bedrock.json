@@ -1,0 +1,151 @@
+{
+  "slug": "aws-bedrock",
+  "name": "Amazon Bedrock",
+  "description": "Discover foundation models and inference profiles. Stream Nova Sonic voice sessions using regional Bedrock Runtime permissions.",
+  "logo": "https://www.google.com/s2/favicons?domain=aws.amazon.com&sz=128",
+  "categories": [
+    "ai",
+    "voice",
+    "realtime"
+  ],
+  "base_url": "https://bedrock.{{credential.region}}.amazonaws.com",
+  "auth": {
+    "types": [
+      "aws_sigv4"
+    ],
+    "aws_sigv4": {
+      "service": "bedrock"
+    },
+    "credential_fields": [
+      {
+        "name": "access_key_id",
+        "label": "AWS access key ID",
+        "type": "text",
+        "required": true
+      },
+      {
+        "name": "secret_access_key",
+        "label": "AWS secret access key",
+        "type": "password",
+        "required": true
+      },
+      {
+        "name": "region",
+        "label": "AWS region",
+        "type": "text",
+        "required": true
+      },
+      {
+        "name": "session_token",
+        "label": "AWS session token for temporary credentials",
+        "type": "password",
+        "required": false
+      }
+    ]
+  },
+  "tools": [
+    {
+      "name": "list_foundation_models",
+      "description": "List foundation models in the selected region. Filter by output modality, provider or inference type.",
+      "method": "GET",
+      "path": "/foundation-models",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "byOutputModality": {
+            "type": "string"
+          },
+          "byProvider": {
+            "type": "string"
+          },
+          "byInferenceType": {
+            "type": "string"
+          },
+          "byCustomizationType": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_foundation_model",
+      "description": "Get capabilities and lifecycle for a model ID.",
+      "method": "GET",
+      "path": "/foundation-models/{modelIdentifier}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "modelIdentifier": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "modelIdentifier"
+        ]
+      }
+    },
+    {
+      "name": "list_inference_profiles",
+      "description": "List available inference profiles.",
+      "method": "GET",
+      "path": "/inference-profiles",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "maxResults": {
+            "type": "integer"
+          },
+          "nextToken": {
+            "type": "string"
+          },
+          "typeEquals": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_inference_profile",
+      "description": "Read one inference profile by ID.",
+      "method": "GET",
+      "path": "/inference-profiles/{inferenceProfileIdentifier}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "inferenceProfileIdentifier": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "inferenceProfileIdentifier"
+        ]
+      }
+    }
+  ],
+  "health_check": {
+    "tool": "list_foundation_models"
+  },
+  "runtime": {
+    "role": "realtime",
+    "provider_key": "aws-bedrock-realtime",
+    "env": {
+      "BEDROCK_ACCESS_KEY_ID": "{{credentials.access_key_id}}",
+      "BEDROCK_SECRET_ACCESS_KEY": "{{credentials.secret_access_key}}",
+      "BEDROCK_REGION": "{{credentials.region}}",
+      "BEDROCK_SESSION_TOKEN": "{{credentials.session_token}}"
+    },
+    "realtime": {
+      "provider_key": "aws-bedrock-realtime",
+      "default_model": "amazon.nova-2-5-sonic",
+      "models": [
+        {
+          "id": "amazon.nova-2-5-sonic",
+          "name": "Nova 2.5 Sonic",
+          "available": true,
+          "default_voice": "tiffany"
+        }
+      ],
+      "voices": []
+    }
+  }
+}

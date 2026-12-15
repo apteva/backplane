@@ -1,0 +1,302 @@
+{
+  "slug": "livekit",
+  "name": "LiveKit",
+  "description": "Manage LiveKit Cloud rooms and participants. Use LiveKit Inference for streaming voice sessions in Apteva.",
+  "logo": "https://www.google.com/s2/favicons?domain=livekit.io&sz=128",
+  "categories": [
+    "ai",
+    "voice",
+    "realtime"
+  ],
+  "base_url": "https://{{credential.project}}.livekit.cloud",
+  "auth": {
+    "types": [
+      "api_key"
+    ],
+    "signers": [
+      {
+        "name": "livekit_jwt"
+      }
+    ],
+    "credential_fields": [
+      {
+        "name": "project",
+        "label": "Project hostname prefix (before .livekit.cloud)",
+        "type": "text",
+        "required": true
+      },
+      {
+        "name": "api_key",
+        "label": "API key",
+        "type": "text",
+        "required": true
+      },
+      {
+        "name": "api_secret",
+        "label": "API secret",
+        "type": "password",
+        "required": true
+      }
+    ]
+  },
+  "tools": [
+    {
+      "name": "list_rooms",
+      "description": "List active rooms, optionally by name.",
+      "method": "POST",
+      "path": "/twirp/livekit.RoomService/ListRooms",
+      "request_transform": {
+        "type": "json_wrap",
+        "fields": [
+          "names"
+        ]
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "create_room",
+      "description": "Create a room. Timeouts are in seconds.",
+      "method": "POST",
+      "path": "/twirp/livekit.RoomService/CreateRoom",
+      "request_transform": {
+        "type": "json_wrap",
+        "fields": [
+          "name",
+          "empty_timeout",
+          "departure_timeout",
+          "max_participants",
+          "metadata"
+        ]
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "empty_timeout": {
+            "type": "integer"
+          },
+          "departure_timeout": {
+            "type": "integer"
+          },
+          "max_participants": {
+            "type": "integer"
+          },
+          "metadata": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "list_participants",
+      "description": "List participants in a room.",
+      "method": "POST",
+      "path": "/twirp/livekit.RoomService/ListParticipants",
+      "request_transform": {
+        "type": "json_wrap",
+        "fields": [
+          "room"
+        ]
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "room"
+        ]
+      }
+    },
+    {
+      "name": "get_participant",
+      "description": "Look up one participant by identity.",
+      "method": "POST",
+      "path": "/twirp/livekit.RoomService/GetParticipant",
+      "request_transform": {
+        "type": "json_wrap",
+        "fields": [
+          "room",
+          "identity"
+        ]
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "type": "string"
+          },
+          "identity": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "room",
+          "identity"
+        ]
+      }
+    },
+    {
+      "name": "update_room_metadata",
+      "description": "Replace application metadata on a room.",
+      "method": "POST",
+      "path": "/twirp/livekit.RoomService/UpdateRoomMetadata",
+      "request_transform": {
+        "type": "json_wrap",
+        "fields": [
+          "room",
+          "metadata"
+        ]
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "type": "string"
+          },
+          "metadata": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "room",
+          "metadata"
+        ]
+      }
+    },
+    {
+      "name": "remove_participant",
+      "description": "Disconnect a participant from the room.",
+      "method": "POST",
+      "path": "/twirp/livekit.RoomService/RemoveParticipant",
+      "request_transform": {
+        "type": "json_wrap",
+        "fields": [
+          "room",
+          "identity"
+        ]
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "type": "string"
+          },
+          "identity": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "room",
+          "identity"
+        ]
+      }
+    },
+    {
+      "name": "delete_room",
+      "description": "Close a room and disconnect all participants.",
+      "method": "POST",
+      "path": "/twirp/livekit.RoomService/DeleteRoom",
+      "request_transform": {
+        "type": "json_wrap",
+        "fields": [
+          "room"
+        ]
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "room"
+        ]
+      }
+    }
+  ],
+  "health_check": {
+    "tool": "list_rooms"
+  },
+  "runtime": {
+    "role": "realtime",
+    "provider_key": "livekit-realtime",
+    "env": {
+      "LIVEKIT_API_KEY": "{{credentials.api_key}}",
+      "LIVEKIT_API_SECRET": "{{credentials.api_secret}}"
+    },
+    "realtime": {
+      "provider_key": "livekit-realtime",
+      "default_model": "openai/gpt-realtime-2.1",
+      "models": [
+        {
+          "id": "openai/gpt-realtime-2.1",
+          "name": "GPT Realtime 2.1",
+          "available": true,
+          "default_voice": "marin"
+        },
+        {
+          "id": "openai/gpt-realtime-2.1-mini",
+          "name": "GPT Realtime 2.1 Mini",
+          "available": true,
+          "default_voice": "marin"
+        },
+        {
+          "id": "openai/gpt-live-1.1",
+          "name": "GPT-Live 1.1",
+          "available": true,
+          "default_voice": "brise",
+          "voices": [
+            "pearl",
+            "quartz",
+            "ripple",
+            "halo",
+            "vesper",
+            "willow",
+            "stone",
+            "gleam",
+            "meridian",
+            "bossa",
+            "tempo",
+            "beacon",
+            "delta",
+            "cinder",
+            "calandria",
+            "compas",
+            "hornero",
+            "luciernaga",
+            "destello",
+            "nuri",
+            "juni",
+            "flitz",
+            "brise",
+            "sillage",
+            "nira",
+            "harema",
+            "shida",
+            "noeul"
+          ]
+        }
+      ],
+      "voices": []
+    }
+  }
+}

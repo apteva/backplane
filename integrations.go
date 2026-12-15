@@ -83,8 +83,8 @@ type AppTemplate struct {
 // agent runtime backend. See runtime_env.go for the template renderer.
 type AppRuntimeConfig struct {
 	ServiceTiers []string `json:"service_tiers,omitempty"`
-	// Role — which runtime pool this app feeds. Only "llm" entries land
-	// in config.json's providers[]; others export env vars only.
+	// Role — which runtime pool this app feeds. Text and realtime entries
+	// register Core providers. Other roles only export environment variables.
 	Role string `json:"role"`
 	// ProviderKey — the concrete name apteva-core expects in
 	// config.json ("anthropic", "openai-codex", ...). Must be a member

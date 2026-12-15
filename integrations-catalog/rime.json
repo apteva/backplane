@@ -1,0 +1,100 @@
+{
+  "slug": "rime",
+  "name": "Rime",
+  "description": "Find voices and synthesize speech with Coda. Use Prism for streaming speech-to-speech conversations.",
+  "logo": "https://www.google.com/s2/favicons?domain=rime.ai&sz=128",
+  "categories": [
+    "ai",
+    "voice",
+    "realtime"
+  ],
+  "base_url": "https://coda.api.rime.ai",
+  "auth": {
+    "types": [
+      "api_key"
+    ],
+    "headers": {
+      "Authorization": "Bearer {{api_key}}"
+    },
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API key",
+        "type": "password",
+        "required": true
+      }
+    ]
+  },
+  "tools": [
+    {
+      "name": "list_voices",
+      "description": "List Rime voices grouped by model and language. Prism supports a subset of Coda voices.",
+      "method": "GET",
+      "path": "/data/voices/all-v2.json",
+      "base_url": "https://users.rime.ai",
+      "omit_auth_headers": ["Authorization"],
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "synthesize_speech",
+      "description": "Synthesize speech as WAV with a Coda voice.",
+      "method": "POST",
+      "path": "/",
+      "headers": {
+        "Accept": "audio/wav"
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "speaker": {
+            "type": "string"
+          },
+          "lang": {
+            "type": "string"
+          },
+          "samplingRate": {
+            "type": "integer"
+          },
+          "timeScaleFactor": {
+            "type": "number"
+          },
+          "customLexicon": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "text"
+        ]
+      }
+    }
+  ],
+  "runtime": {
+    "role": "realtime",
+    "provider_key": "rime-realtime",
+    "env": {
+      "RIME_API_KEY": "{{credentials.api_key}}"
+    },
+    "realtime": {
+      "provider_key": "rime-realtime",
+      "default_model": "prism",
+      "models": [
+        {
+          "id": "prism",
+          "name": "Prism",
+          "available": true,
+          "default_voice": "aurora"
+        }
+      ],
+      "voices": []
+    }
+  }
+}
