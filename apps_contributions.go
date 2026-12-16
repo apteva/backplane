@@ -252,9 +252,11 @@ func (s *Server) handleContributionsExportRead(w http.ResponseWriter, r *http.Re
 		}
 	}
 
-	// Installs outside the caller's project look the same as missing ones.
+	// Reading by ID also needs the same private caller/target check as a
+	// tool call. Neither a contribution declaration nor an ID grants access.
 	target := s.installedApps.Get(req.InstallID)
-	if target == nil || (target.ProjectID != "" && target.ProjectID != caller.projectID) || isPlatformBackupApp(target) {
+	if target == nil || (target.ProjectID != "" && target.ProjectID != caller.projectID) || isPlatformBackupApp(target) ||
+		s.privateAppCallError(caller.installID, req.InstallID) != nil {
 		http.Error(w, "export not found", http.StatusNotFound)
 		return
 	}
@@ -334,7 +336,12 @@ func (s *Server) handleContributionsExportRead(w http.ResponseWriter, r *http.Re
 		http.Error(w, "export provider returned HTTP "+strconv.Itoa(resp.StatusCode), http.StatusBadGateway)
 		return
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, sdk.AppExportMaxBytes+1))
+	var data []byte
+	if overview := target.Manifest.Provides.AutomationExport(); overview != nil && overview.ID == export.ID {
+		data, err = readAutomationSummary(resp.Body)
+	} else {
+		data, err = io.ReadAll(io.LimitReader(resp.Body, sdk.AppExportMaxBytes+1))
+	}
 	if err != nil || len(data) > sdk.AppExportMaxBytes || !json.Valid(data) {
 		http.Error(w, "invalid export response", http.StatusBadGateway)
 		return
