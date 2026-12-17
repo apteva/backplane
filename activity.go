@@ -49,7 +49,7 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request, install 
 	// Discover from the same installed manifest used at AppBus commit time.
 	rows, err := s.store.dbQueryContext(r.Context(), `SELECT i.id,a.name,COALESCE(NULLIF(i.manifest_json,''),a.manifest_json)
  FROM app_installs i JOIN apps a ON a.id=i.app_id JOIN users u ON u.id=i.installed_by
- WHERE i.status='running' AND (COALESCE(i.project_id,'')='' OR i.project_id=?)
+ WHERE i.status='running' AND i.private=0 AND (COALESCE(i.project_id,'')='' OR i.project_id=?)
  AND (u.role='admin' OR EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=? AND pm.user_id=u.id AND pm.role IN ('owner','editor','viewer'))) ORDER BY i.id`, p.project, p.project)
 	if err != nil {
 		http.Error(w, "activity discovery unavailable", 503)
@@ -390,7 +390,7 @@ func (s *Server) handleActivitySnapshots(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	query := `SELECT v.project_id,v.install_id,v.updated_at,v.snapshot FROM project_activity_snapshots v
- JOIN app_installs i ON i.id=v.install_id AND (COALESCE(i.project_id,'')='' OR i.project_id=v.project_id) WHERE i.status='running'`
+ JOIN app_installs i ON i.id=v.install_id AND (COALESCE(i.project_id,'')='' OR i.project_id=v.project_id) WHERE i.status='running' AND i.private=0`
 	var args []any
 	if !p.fleet {
 		query += " AND v.project_id=?"

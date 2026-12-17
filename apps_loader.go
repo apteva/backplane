@@ -819,6 +819,8 @@ func (s *Server) handleAppProxy(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	publicRoute := appProxyRouteIsNoAuth(entry, tail, corsRequestedMethod(r))
+	overview := entry.Manifest.Provides.AutomationExport()
+	checkOverview := r.Method == http.MethodGet && overview != nil && tail == overview.Endpoint && !publicRoute
 	var requestPrincipal *sdk.TrustedPrincipal
 	if !publicRoute && authenticatedAppID == 0 {
 		requestPrincipal = s.trustedAppPrincipal(r, effectiveProjectID)
@@ -829,6 +831,10 @@ func (s *Server) handleAppProxy(w http.ResponseWriter, r *http.Request) {
 	proxy.Director = func(req *http.Request) {
 		originalDirector(req)
 		req.URL.Path = tail
+		if checkOverview {
+			// Validate the same bounded JSON representation as contribution reads.
+			req.Header.Set("Accept-Encoding", "identity")
+		}
 		if publicRoute && !requestIsProtocolUpgrade(r) {
 			s.applyGeoCountryHeader(req.Header, r)
 		} else {
@@ -866,6 +872,9 @@ func (s *Server) handleAppProxy(w http.ResponseWriter, r *http.Request) {
 		}
 		setTrustedAppPrincipalHeaders(req, entry.Token, requestPrincipal)
 		req.Header.Set("X-Apteva-App-Install-ID", fmt.Sprintf("%d", entry.InstallID))
+	}
+	if checkOverview {
+		proxy.ModifyResponse = validateAutomationResponse
 	}
 	if asyncReq != nil || isAppMCPCall {
 		proxy.ModifyResponse = func(resp *http.Response) error {
