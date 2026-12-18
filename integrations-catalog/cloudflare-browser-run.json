@@ -1,0 +1,4168 @@
+{
+  "slug": "cloudflare-browser-run",
+  "name": "Cloudflare Browser Run",
+  "description": "Cloudflare Browser Run (formerly Browser Rendering): headless Chrome on Cloudflare's network. One-call actions return a page's HTML, Markdown, screenshot, PDF, links, scraped elements, AI-extracted JSON or accessibility tree; crawl and batch jobs process whole sites; scripts run Puppeteer or Playwright code; and CDP browser sessions come with live view and recordings.",
+  "logo": "https://www.google.com/s2/favicons?domain=cloudflare.com&sz=128",
+  "categories": [
+    "browser-automation",
+    "headless-browser",
+    "scraping",
+    "screenshots",
+    "pdf",
+    "cloudflare",
+    "cdp"
+  ],
+  "base_url": "https://api.cloudflare.com/client/v4/accounts/{{credential.account_id}}/browser-run",
+  "auth": {
+    "types": [
+      "bearer"
+    ],
+    "headers": {
+      "Authorization": "Bearer {{token}}"
+    },
+    "credential_fields": [
+      {
+        "name": "token",
+        "label": "API Token",
+        "description": "Cloudflare API token with the Browser Run - Edit permission (formerly Browser Rendering - Edit). Create it at dash.cloudflare.com/profile/api-tokens."
+      },
+      {
+        "name": "account_id",
+        "label": "Account ID",
+        "description": "Your Cloudflare account ID (32 hex characters, shown in the dashboard sidebar).",
+        "type": "text",
+        "exposure": "public"
+      }
+    ]
+  },
+  "health_check": {
+    "tool": "list_browser_sessions",
+    "input": {
+      "limit": 1
+    }
+  },
+  "tools": [
+    {
+      "name": "get_content",
+      "description": "Render a page in a headless browser and return its HTML after JavaScript runs. Send url or html. Billed by browser time (header X-Browser-Ms-Used).",
+      "method": "POST",
+      "path": "/content",
+      "query_params": [
+        "cacheTTL"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Page to load. Send url or html, not both."
+          },
+          "html": {
+            "type": "string",
+            "description": "HTML to render instead of loading a URL."
+          },
+          "gotoOptions": {
+            "type": "object",
+            "description": "Navigation options.",
+            "properties": {
+              "waitUntil": {
+                "type": "string",
+                "description": "When navigation counts as done. Default domcontentloaded.",
+                "enum": [
+                  "load",
+                  "domcontentloaded",
+                  "networkidle0",
+                  "networkidle2"
+                ]
+              },
+              "timeout": {
+                "type": "integer",
+                "description": "Navigation timeout in ms (default 30000, max 60000).",
+                "maximum": 60000
+              },
+              "referer": {
+                "type": "string"
+              },
+              "referrerPolicy": {
+                "type": "string"
+              }
+            }
+          },
+          "waitForSelector": {
+            "type": "object",
+            "description": "Wait for an element before acting.",
+            "properties": {
+              "selector": {
+                "type": "string"
+              },
+              "visible": {
+                "type": "boolean"
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "timeout": {
+                "type": "integer",
+                "description": "ms, at most 120000",
+                "maximum": 120000
+              }
+            },
+            "required": [
+              "selector"
+            ]
+          },
+          "waitForTimeout": {
+            "type": "integer",
+            "description": "Extra wait in ms after loading (at most 120000; must be below actionTimeout).",
+            "maximum": 120000
+          },
+          "actionTimeout": {
+            "type": "integer",
+            "description": "Total time allowed for the page action in ms (default 30000, at most 120000; without it the request is capped at 60 s).",
+            "maximum": 120000
+          },
+          "viewport": {
+            "type": "object",
+            "description": "Default 1920x1080.",
+            "properties": {
+              "width": {
+                "type": "integer"
+              },
+              "height": {
+                "type": "integer"
+              },
+              "deviceScaleFactor": {
+                "type": "number"
+              },
+              "isMobile": {
+                "type": "boolean"
+              },
+              "hasTouch": {
+                "type": "boolean"
+              },
+              "isLandscape": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "width",
+              "height"
+            ]
+          },
+          "userAgent": {
+            "type": "string"
+          },
+          "setExtraHTTPHeaders": {
+            "type": "object",
+            "description": "Extra request headers.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "setJavaScriptEnabled": {
+            "type": "boolean"
+          },
+          "emulateMediaType": {
+            "type": "string",
+            "description": "For example print or screen."
+          },
+          "bestAttempt": {
+            "type": "boolean",
+            "description": "Carry on when awaited events fail or time out."
+          },
+          "authenticate": {
+            "type": "object",
+            "description": "HTTP basic auth for the page.",
+            "properties": {
+              "username": {
+                "type": "string"
+              },
+              "password": {
+                "type": "string"
+              }
+            }
+          },
+          "cookies": {
+            "type": "array",
+            "description": "Cookies to set before loading.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "domain": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "expires": {
+                  "type": "number"
+                },
+                "httpOnly": {
+                  "type": "boolean"
+                },
+                "secure": {
+                  "type": "boolean"
+                },
+                "sameSite": {
+                  "type": "string",
+                  "enum": [
+                    "Strict",
+                    "Lax",
+                    "None"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ]
+            }
+          },
+          "addScriptTag": {
+            "type": "array",
+            "description": "Scripts to inject.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "addStyleTag": {
+            "type": "array",
+            "description": "Styles to inject.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "rejectResourceTypes": {
+            "type": "array",
+            "description": "Block these resource types.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "document",
+                "stylesheet",
+                "image",
+                "media",
+                "font",
+                "script",
+                "texttrack",
+                "xhr",
+                "fetch",
+                "prefetch",
+                "eventsource",
+                "websocket",
+                "manifest",
+                "signedexchange",
+                "ping",
+                "cspviolationreport",
+                "preflight",
+                "other"
+              ]
+            }
+          },
+          "allowResourceTypes": {
+            "type": "array",
+            "description": "Only allow these resource types.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "document",
+                "stylesheet",
+                "image",
+                "media",
+                "font",
+                "script",
+                "texttrack",
+                "xhr",
+                "fetch",
+                "prefetch",
+                "eventsource",
+                "websocket",
+                "manifest",
+                "signedexchange",
+                "ping",
+                "cspviolationreport",
+                "preflight",
+                "other"
+              ]
+            }
+          },
+          "rejectRequestPattern": {
+            "type": "array",
+            "description": "Block requests matching these regexes.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowRequestPattern": {
+            "type": "array",
+            "description": "Only allow requests matching these regexes.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cacheTTL": {
+            "type": "integer",
+            "description": "Seconds to cache the result (0 to 86400, default 5; 0 turns caching off).",
+            "minimum": 0,
+            "maximum": 86400
+          }
+        }
+      }
+    },
+    {
+      "name": "get_markdown",
+      "description": "Render a page and return it as Markdown (with YAML front matter such as the title). Send url or html. Billed by browser time (header X-Browser-Ms-Used).",
+      "method": "POST",
+      "path": "/markdown",
+      "query_params": [
+        "cacheTTL"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Page to load. Send url or html, not both."
+          },
+          "html": {
+            "type": "string",
+            "description": "HTML to render instead of loading a URL."
+          },
+          "gotoOptions": {
+            "type": "object",
+            "description": "Navigation options.",
+            "properties": {
+              "waitUntil": {
+                "type": "string",
+                "description": "When navigation counts as done. Default domcontentloaded.",
+                "enum": [
+                  "load",
+                  "domcontentloaded",
+                  "networkidle0",
+                  "networkidle2"
+                ]
+              },
+              "timeout": {
+                "type": "integer",
+                "description": "Navigation timeout in ms (default 30000, max 60000).",
+                "maximum": 60000
+              },
+              "referer": {
+                "type": "string"
+              },
+              "referrerPolicy": {
+                "type": "string"
+              }
+            }
+          },
+          "waitForSelector": {
+            "type": "object",
+            "description": "Wait for an element before acting.",
+            "properties": {
+              "selector": {
+                "type": "string"
+              },
+              "visible": {
+                "type": "boolean"
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "timeout": {
+                "type": "integer",
+                "description": "ms, at most 120000",
+                "maximum": 120000
+              }
+            },
+            "required": [
+              "selector"
+            ]
+          },
+          "waitForTimeout": {
+            "type": "integer",
+            "description": "Extra wait in ms after loading (at most 120000; must be below actionTimeout).",
+            "maximum": 120000
+          },
+          "actionTimeout": {
+            "type": "integer",
+            "description": "Total time allowed for the page action in ms (default 30000, at most 120000; without it the request is capped at 60 s).",
+            "maximum": 120000
+          },
+          "viewport": {
+            "type": "object",
+            "description": "Default 1920x1080.",
+            "properties": {
+              "width": {
+                "type": "integer"
+              },
+              "height": {
+                "type": "integer"
+              },
+              "deviceScaleFactor": {
+                "type": "number"
+              },
+              "isMobile": {
+                "type": "boolean"
+              },
+              "hasTouch": {
+                "type": "boolean"
+              },
+              "isLandscape": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "width",
+              "height"
+            ]
+          },
+          "userAgent": {
+            "type": "string"
+          },
+          "setExtraHTTPHeaders": {
+            "type": "object",
+            "description": "Extra request headers.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "setJavaScriptEnabled": {
+            "type": "boolean"
+          },
+          "emulateMediaType": {
+            "type": "string",
+            "description": "For example print or screen."
+          },
+          "bestAttempt": {
+            "type": "boolean",
+            "description": "Carry on when awaited events fail or time out."
+          },
+          "authenticate": {
+            "type": "object",
+            "description": "HTTP basic auth for the page.",
+            "properties": {
+              "username": {
+                "type": "string"
+              },
+              "password": {
+                "type": "string"
+              }
+            }
+          },
+          "cookies": {
+            "type": "array",
+            "description": "Cookies to set before loading.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "domain": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "expires": {
+                  "type": "number"
+                },
+                "httpOnly": {
+                  "type": "boolean"
+                },
+                "secure": {
+                  "type": "boolean"
+                },
+                "sameSite": {
+                  "type": "string",
+                  "enum": [
+                    "Strict",
+                    "Lax",
+                    "None"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ]
+            }
+          },
+          "addScriptTag": {
+            "type": "array",
+            "description": "Scripts to inject.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "addStyleTag": {
+            "type": "array",
+            "description": "Styles to inject.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "rejectResourceTypes": {
+            "type": "array",
+            "description": "Block these resource types.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "document",
+                "stylesheet",
+                "image",
+                "media",
+                "font",
+                "script",
+                "texttrack",
+                "xhr",
+                "fetch",
+                "prefetch",
+                "eventsource",
+                "websocket",
+                "manifest",
+                "signedexchange",
+                "ping",
+                "cspviolationreport",
+                "preflight",
+                "other"
+              ]
+            }
+          },
+          "allowResourceTypes": {
+            "type": "array",
+            "description": "Only allow these resource types.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "document",
+                "stylesheet",
+                "image",
+                "media",
+                "font",
+                "script",
+                "texttrack",
+                "xhr",
+                "fetch",
+                "prefetch",
+                "eventsource",
+                "websocket",
+                "manifest",
+                "signedexchange",
+                "ping",
+                "cspviolationreport",
+                "preflight",
+                "other"
+              ]
+            }
+          },
+          "rejectRequestPattern": {
+            "type": "array",
+            "description": "Block requests matching these regexes.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowRequestPattern": {
+            "type": "array",
+            "description": "Only allow requests matching these regexes.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cacheTTL": {
+            "type": "integer",
+            "description": "Seconds to cache the result (0 to 86400, default 5; 0 turns caching off).",
+            "minimum": 0,
+            "maximum": 86400
+          }
+        }
+      }
+    },
+    {
+      "name": "take_screenshot",
+      "description": "Render a page and return a PNG, JPEG or WebP image of it, a full page or one element. Send url or html. Billed by browser time (header X-Browser-Ms-Used).",
+      "method": "POST",
+      "path": "/screenshot",
+      "query_params": [
+        "cacheTTL"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Page to load. Send url or html, not both."
+          },
+          "html": {
+            "type": "string",
+            "description": "HTML to render instead of loading a URL."
+          },
+          "gotoOptions": {
+            "type": "object",
+            "description": "Navigation options.",
+            "properties": {
+              "waitUntil": {
+                "type": "string",
+                "description": "When navigation counts as done. Default domcontentloaded.",
+                "enum": [
+                  "load",
+                  "domcontentloaded",
+                  "networkidle0",
+                  "networkidle2"
+                ]
+              },
+              "timeout": {
+                "type": "integer",
+                "description": "Navigation timeout in ms (default 30000, max 60000).",
+                "maximum": 60000
+              },
+              "referer": {
+                "type": "string"
+              },
+              "referrerPolicy": {
+                "type": "string"
+              }
+            }
+          },
+          "waitForSelector": {
+            "type": "object",
+            "description": "Wait for an element before acting.",
+            "properties": {
+              "selector": {
+                "type": "string"
+              },
+              "visible": {
+                "type": "boolean"
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "timeout": {
+                "type": "integer",
+                "description": "ms, at most 120000",
+                "maximum": 120000
+              }
+            },
+            "required": [
+              "selector"
+            ]
+          },
+          "waitForTimeout": {
+            "type": "integer",
+            "description": "Extra wait in ms after loading (at most 120000; must be below actionTimeout).",
+            "maximum": 120000
+          },
+          "actionTimeout": {
+            "type": "integer",
+            "description": "Total time allowed for the page action in ms (default 30000, at most 120000; without it the request is capped at 60 s).",
+            "maximum": 120000
+          },
+          "viewport": {
+            "type": "object",
+            "description": "Default 1920x1080.",
+            "properties": {
+              "width": {
+                "type": "integer"
+              },
+              "height": {
+                "type": "integer"
+              },
+              "deviceScaleFactor": {
+                "type": "number"
+              },
+              "isMobile": {
+                "type": "boolean"
+              },
+              "hasTouch": {
+                "type": "boolean"
+              },
+              "isLandscape": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "width",
+              "height"
+            ]
+          },
+          "userAgent": {
+            "type": "string"
+          },
+          "setExtraHTTPHeaders": {
+            "type": "object",
+            "description": "Extra request headers.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "setJavaScriptEnabled": {
+            "type": "boolean"
+          },
+          "emulateMediaType": {
+            "type": "string",
+            "description": "For example print or screen."
+          },
+          "bestAttempt": {
+            "type": "boolean",
+            "description": "Carry on when awaited events fail or time out."
+          },
+          "authenticate": {
+            "type": "object",
+            "description": "HTTP basic auth for the page.",
+            "properties": {
+              "username": {
+                "type": "string"
+              },
+              "password": {
+                "type": "string"
+              }
+            }
+          },
+          "cookies": {
+            "type": "array",
+            "description": "Cookies to set before loading.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "domain": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "expires": {
+                  "type": "number"
+                },
+                "httpOnly": {
+                  "type": "boolean"
+                },
+                "secure": {
+                  "type": "boolean"
+                },
+                "sameSite": {
+                  "type": "string",
+                  "enum": [
+                    "Strict",
+                    "Lax",
+                    "None"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ]
+            }
+          },
+          "addScriptTag": {
+            "type": "array",
+            "description": "Scripts to inject.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "addStyleTag": {
+            "type": "array",
+            "description": "Styles to inject.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "rejectResourceTypes": {
+            "type": "array",
+            "description": "Block these resource types.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "document",
+                "stylesheet",
+                "image",
+                "media",
+                "font",
+                "script",
+                "texttrack",
+                "xhr",
+                "fetch",
+                "prefetch",
+                "eventsource",
+                "websocket",
+                "manifest",
+                "signedexchange",
+                "ping",
+                "cspviolationreport",
+                "preflight",
+                "other"
+              ]
+            }
+          },
+          "allowResourceTypes": {
+            "type": "array",
+            "description": "Only allow these resource types.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "document",
+                "stylesheet",
+                "image",
+                "media",
+                "font",
+                "script",
+                "texttrack",
+                "xhr",
+                "fetch",
+                "prefetch",
+                "eventsource",
+                "websocket",
+                "manifest",
+                "signedexchange",
+                "ping",
+                "cspviolationreport",
+                "preflight",
+                "other"
+              ]
+            }
+          },
+          "rejectRequestPattern": {
+            "type": "array",
+            "description": "Block requests matching these regexes.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowRequestPattern": {
+            "type": "array",
+            "description": "Only allow requests matching these regexes.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cacheTTL": {
+            "type": "integer",
+            "description": "Seconds to cache the result (0 to 86400, default 5; 0 turns caching off).",
+            "minimum": 0,
+            "maximum": 86400
+          },
+          "screenshotOptions": {
+            "type": "object",
+            "description": "Screenshot options.",
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "Default png.",
+                "enum": [
+                  "png",
+                  "jpeg",
+                  "webp"
+                ]
+              },
+              "fullPage": {
+                "type": "boolean"
+              },
+              "quality": {
+                "type": "integer",
+                "description": "jpeg and webp only, 0 to 100."
+              },
+              "omitBackground": {
+                "type": "boolean"
+              },
+              "clip": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "width": {
+                    "type": "number"
+                  },
+                  "height": {
+                    "type": "number"
+                  },
+                  "scale": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "width",
+                  "height"
+                ]
+              },
+              "captureBeyondViewport": {
+                "type": "boolean"
+              },
+              "optimizeForSpeed": {
+                "type": "boolean"
+              },
+              "fromSurface": {
+                "type": "boolean"
+              }
+            }
+          },
+          "selector": {
+            "type": "string",
+            "description": "Screenshot only this element."
+          },
+          "scrollPage": {
+            "type": "boolean",
+            "description": "Scroll through the page first so lazy content loads."
+          }
+        }
+      }
+    },
+    {
+      "name": "render_pdf",
+      "description": "Render a page and return it as a PDF file. Send url or html. Billed by browser time (header X-Browser-Ms-Used).",
+      "method": "POST",
+      "path": "/pdf",
+      "query_params": [
+        "cacheTTL"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Page to load. Send url or html, not both."
+          },
+          "html": {
+            "type": "string",
+            "description": "HTML to render instead of loading a URL."
+          },
+          "gotoOptions": {
+            "type": "object",
+            "description": "Navigation options.",
+            "properties": {
+              "waitUntil": {
+                "type": "string",
+                "description": "When navigation counts as done. Default domcontentloaded.",
+                "enum": [
+                  "load",
+                  "domcontentloaded",
+                  "networkidle0",
+                  "networkidle2"
+                ]
+              },
+              "timeout": {
+                "type": "integer",
+                "description": "Navigation timeout in ms (default 30000, max 60000).",
+                "maximum": 60000
+              },
+              "referer": {
+                "type": "string"
+              },
+              "referrerPolicy": {
+                "type": "string"
+              }
+            }
+          },
+          "waitForSelector": {
+            "type": "object",
+            "description": "Wait for an element before acting.",
+            "properties": {
+              "selector": {
+                "type": "string"
+              },
+              "visible": {
+                "type": "boolean"
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "timeout": {
+                "type": "integer",
+                "description": "ms, at most 120000",
+                "maximum": 120000
+              }
+            },
+            "required": [
+              "selector"
+            ]
+          },
+          "waitForTimeout": {
+            "type": "integer",
+            "description": "Extra wait in ms after loading (at most 120000; must be below actionTimeout).",
+            "maximum": 120000
+          },
+          "actionTimeout": {
+            "type": "integer",
+            "description": "Total time allowed for the page action in ms (default 30000, at most 120000; without it the request is capped at 60 s).",
+            "maximum": 120000
+          },
+          "viewport": {
+            "type": "object",
+            "description": "Default 1920x1080.",
+            "properties": {
+              "width": {
+                "type": "integer"
+              },
+              "height": {
+                "type": "integer"
+              },
+              "deviceScaleFactor": {
+                "type": "number"
+              },
+              "isMobile": {
+                "type": "boolean"
+              },
+              "hasTouch": {
+                "type": "boolean"
+              },
+              "isLandscape": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "width",
+              "height"
+            ]
+          },
+          "userAgent": {
+            "type": "string"
+          },
+          "setExtraHTTPHeaders": {
+            "type": "object",
+            "description": "Extra request headers.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "setJavaScriptEnabled": {
+            "type": "boolean"
+          },
+          "emulateMediaType": {
+            "type": "string",
+            "description": "For example print or screen."
+          },
+          "bestAttempt": {
+            "type": "boolean",
+            "description": "Carry on when awaited events fail or time out."
+          },
+          "authenticate": {
+            "type": "object",
+            "description": "HTTP basic auth for the page.",
+            "properties": {
+              "username": {
+                "type": "string"
+              },
+              "password": {
+                "type": "string"
+              }
+            }
+          },
+          "cookies": {
+            "type": "array",
+            "description": "Cookies to set before loading.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "domain": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "expires": {
+                  "type": "number"
+                },
+                "httpOnly": {
+                  "type": "boolean"
+                },
+                "secure": {
+                  "type": "boolean"
+                },
+                "sameSite": {
+                  "type": "string",
+                  "enum": [
+                    "Strict",
+                    "Lax",
+                    "None"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ]
+            }
+          },
+          "addScriptTag": {
+            "type": "array",
+            "description": "Scripts to inject.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "addStyleTag": {
+            "type": "array",
+            "description": "Styles to inject.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "rejectResourceTypes": {
+            "type": "array",
+            "description": "Block these resource types.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "document",
+                "stylesheet",
+                "image",
+                "media",
+                "font",
+                "script",
+                "texttrack",
+                "xhr",
+                "fetch",
+                "prefetch",
+                "eventsource",
+                "websocket",
+                "manifest",
+                "signedexchange",
+                "ping",
+                "cspviolationreport",
+                "preflight",
+                "other"
+              ]
+            }
+          },
+          "allowResourceTypes": {
+            "type": "array",
+            "description": "Only allow these resource types.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "document",
+                "stylesheet",
+                "image",
+                "media",
+                "font",
+                "script",
+                "texttrack",
+                "xhr",
+                "fetch",
+                "prefetch",
+                "eventsource",
+                "websocket",
+                "manifest",
+                "signedexchange",
+                "ping",
+                "cspviolationreport",
+                "preflight",
+                "other"
+              ]
+            }
+          },
+          "rejectRequestPattern": {
+            "type": "array",
+            "description": "Block requests matching these regexes.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowRequestPattern": {
+            "type": "array",
+            "description": "Only allow requests matching these regexes.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cacheTTL": {
+            "type": "integer",
+            "description": "Seconds to cache the result (0 to 86400, default 5; 0 turns caching off).",
+            "minimum": 0,
+            "maximum": 86400
+          },
+          "pdfOptions": {
+            "type": "object",
+            "description": "PDF options.",
+            "properties": {
+              "format": {
+                "type": "string",
+                "description": "Paper size (default letter); wins over width and height.",
+                "enum": [
+                  "letter",
+                  "legal",
+                  "tabloid",
+                  "ledger",
+                  "a0",
+                  "a1",
+                  "a2",
+                  "a3",
+                  "a4",
+                  "a5",
+                  "a6"
+                ]
+              },
+              "landscape": {
+                "type": "boolean"
+              },
+              "printBackground": {
+                "type": "boolean"
+              },
+              "displayHeaderFooter": {
+                "type": "boolean"
+              },
+              "headerTemplate": {
+                "type": "string"
+              },
+              "footerTemplate": {
+                "type": "string"
+              },
+              "margin": {
+                "type": "object",
+                "properties": {
+                  "top": {
+                    "type": "string",
+                    "description": "CSS length, for example 1cm or 20px."
+                  },
+                  "right": {
+                    "type": "string",
+                    "description": "CSS length, for example 1cm or 20px."
+                  },
+                  "bottom": {
+                    "type": "string",
+                    "description": "CSS length, for example 1cm or 20px."
+                  },
+                  "left": {
+                    "type": "string",
+                    "description": "CSS length, for example 1cm or 20px."
+                  }
+                }
+              },
+              "width": {
+                "type": "string",
+                "description": "CSS length, for example 1cm or 20px."
+              },
+              "height": {
+                "type": "string",
+                "description": "CSS length, for example 1cm or 20px."
+              },
+              "scale": {
+                "type": "number",
+                "description": "0.1 to 2, default 1."
+              },
+              "pageRanges": {
+                "type": "string",
+                "description": "For example 1-3, 5."
+              },
+              "preferCSSPageSize": {
+                "type": "boolean"
+              },
+              "omitBackground": {
+                "type": "boolean"
+              },
+              "outline": {
+                "type": "boolean"
+              },
+              "tagged": {
+                "type": "boolean"
+              },
+              "timeout": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "get_links",
+      "description": "Render a page and return the absolute URLs of its links. Send url or html. Billed by browser time (header X-Browser-Ms-Used).",
+      "method": "POST",
+      "path": "/links",
+      "query_params": [
+        "cacheTTL"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Page to load. Send url or html, not both."
+          },
+          "html": {
+            "type": "string",
+            "description": "HTML to render instead of loading a URL."
+          },
+          "gotoOptions": {
+            "type": "object",
+            "description": "Navigation options.",
+            "properties": {
+              "waitUntil": {
+                "type": "string",
+                "description": "When navigation counts as done. Default domcontentloaded.",
+                "enum": [
+                  "load",
+                  "domcontentloaded",
+                  "networkidle0",
+                  "networkidle2"
+                ]
+              },
+              "timeout": {
+                "type": "integer",
+                "description": "Navigation timeout in ms (default 30000, max 60000).",
+                "maximum": 60000
+              },
+              "referer": {
+                "type": "string"
+              },
+              "referrerPolicy": {
+                "type": "string"
+              }
+            }
+          },
+          "waitForSelector": {
+            "type": "object",
+            "description": "Wait for an element before acting.",
+            "properties": {
+              "selector": {
+                "type": "string"
+              },
+              "visible": {
+                "type": "boolean"
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "timeout": {
+                "type": "integer",
+                "description": "ms, at most 120000",
+                "maximum": 120000
+              }
+            },
+            "required": [
+              "selector"
+            ]
+          },
+          "waitForTimeout": {
+            "type": "integer",
+            "description": "Extra wait in ms after loading (at most 120000; must be below actionTimeout).",
+            "maximum": 120000
+          },
+          "actionTimeout": {
+            "type": "integer",
+            "description": "Total time allowed for the page action in ms (default 30000, at most 120000; without it the request is capped at 60 s).",
+            "maximum": 120000
+          },
+          "viewport": {
+            "type": "object",
+            "description": "Default 1920x1080.",
+            "properties": {
+              "width": {
+                "type": "integer"
+              },
+              "height": {
+                "type": "integer"
+              },
+              "deviceScaleFactor": {
+                "type": "number"
+              },
+              "isMobile": {
+                "type": "boolean"
+              },
+              "hasTouch": {
+                "type": "boolean"
+              },
+              "isLandscape": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "width",
+              "height"
+            ]
+          },
+          "userAgent": {
+            "type": "string"
+          },
+          "setExtraHTTPHeaders": {
+            "type": "object",
+            "description": "Extra request headers.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "setJavaScriptEnabled": {
+            "type": "boolean"
+          },
+          "emulateMediaType": {
+            "type": "string",
+            "description": "For example print or screen."
+          },
+          "bestAttempt": {
+            "type": "boolean",
+            "description": "Carry on when awaited events fail or time out."
+          },
+          "authenticate": {
+            "type": "object",
+            "description": "HTTP basic auth for the page.",
+            "properties": {
+              "username": {
+                "type": "string"
+              },
+              "password": {
+                "type": "string"
+              }
+            }
+          },
+          "cookies": {
+            "type": "array",
+            "description": "Cookies to set before loading.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "domain": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "expires": {
+                  "type": "number"
+                },
+                "httpOnly": {
+                  "type": "boolean"
+                },
+                "secure": {
+                  "type": "boolean"
+                },
+                "sameSite": {
+                  "type": "string",
+                  "enum": [
+                    "Strict",
+                    "Lax",
+                    "None"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ]
+            }
+          },
+          "addScriptTag": {
+            "type": "array",
+            "description": "Scripts to inject.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "addStyleTag": {
+            "type": "array",
+            "description": "Styles to inject.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "rejectResourceTypes": {
+            "type": "array",
+            "description": "Block these resource types.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "document",
+                "stylesheet",
+                "image",
+                "media",
+                "font",
+                "script",
+                "texttrack",
+                "xhr",
+                "fetch",
+                "prefetch",
+                "eventsource",
+                "websocket",
+                "manifest",
+                "signedexchange",
+                "ping",
+                "cspviolationreport",
+                "preflight",
+                "other"
+              ]
+            }
+          },
+          "allowResourceTypes": {
+            "type": "array",
+            "description": "Only allow these resource types.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "document",
+                "stylesheet",
+                "image",
+                "media",
+                "font",
+                "script",
+                "texttrack",
+                "xhr",
+                "fetch",
+                "prefetch",
+                "eventsource",
+                "websocket",
+                "manifest",
+                "signedexchange",
+                "ping",
+                "cspviolationreport",
+                "preflight",
+                "other"
+              ]
+            }
+          },
+          "rejectRequestPattern": {
+            "type": "array",
+            "description": "Block requests matching these regexes.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowRequestPattern": {
+            "type": "array",
+            "description": "Only allow requests matching these regexes.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cacheTTL": {
+            "type": "integer",
+            "description": "Seconds to cache the result (0 to 86400, default 5; 0 turns caching off).",
+            "minimum": 0,
+            "maximum": 86400
+          },
+          "visibleLinksOnly": {
+            "type": "boolean"
+          },
+          "excludeExternalLinks": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "scrape_elements",
+      "description": "Render a page and return the text, HTML, attributes and position of the elements matching each selector. Send url or html. Billed by browser time (header X-Browser-Ms-Used).",
+      "method": "POST",
+      "path": "/scrape",
+      "query_params": [
+        "cacheTTL"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Page to load. Send url or html, not both."
+          },
+          "html": {
+            "type": "string",
+            "description": "HTML to render instead of loading a URL."
+          },
+          "gotoOptions": {
+            "type": "object",
+            "description": "Navigation options.",
+            "properties": {
+              "waitUntil": {
+                "type": "string",
+                "description": "When navigation counts as done. Default domcontentloaded.",
+                "enum": [
+                  "load",
+                  "domcontentloaded",
+                  "networkidle0",
+                  "networkidle2"
+                ]
+              },
+              "timeout": {
+                "type": "integer",
+                "description": "Navigation timeout in ms (default 30000, max 60000).",
+                "maximum": 60000
+              },
+              "referer": {
+                "type": "string"
+              },
+              "referrerPolicy": {
+                "type": "string"
+              }
+            }
+          },
+          "waitForSelector": {
+            "type": "object",
+            "description": "Wait for an element before acting.",
+            "properties": {
+              "selector": {
+                "type": "string"
+              },
+              "visible": {
+                "type": "boolean"
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "timeout": {
+                "type": "integer",
+                "description": "ms, at most 120000",
+                "maximum": 120000
+              }
+            },
+            "required": [
+              "selector"
+            ]
+          },
+          "waitForTimeout": {
+            "type": "integer",
+            "description": "Extra wait in ms after loading (at most 120000; must be below actionTimeout).",
+            "maximum": 120000
+          },
+          "actionTimeout": {
+            "type": "integer",
+            "description": "Total time allowed for the page action in ms (default 30000, at most 120000; without it the request is capped at 60 s).",
+            "maximum": 120000
+          },
+          "viewport": {
+            "type": "object",
+            "description": "Default 1920x1080.",
+            "properties": {
+              "width": {
+                "type": "integer"
+              },
+              "height": {
+                "type": "integer"
+              },
+              "deviceScaleFactor": {
+                "type": "number"
+              },
+              "isMobile": {
+                "type": "boolean"
+              },
+              "hasTouch": {
+                "type": "boolean"
+              },
+              "isLandscape": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "width",
+              "height"
+            ]
+          },
+          "userAgent": {
+            "type": "string"
+          },
+          "setExtraHTTPHeaders": {
+            "type": "object",
+            "description": "Extra request headers.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "setJavaScriptEnabled": {
+            "type": "boolean"
+          },
+          "emulateMediaType": {
+            "type": "string",
+            "description": "For example print or screen."
+          },
+          "bestAttempt": {
+            "type": "boolean",
+            "description": "Carry on when awaited events fail or time out."
+          },
+          "authenticate": {
+            "type": "object",
+            "description": "HTTP basic auth for the page.",
+            "properties": {
+              "username": {
+                "type": "string"
+              },
+              "password": {
+                "type": "string"
+              }
+            }
+          },
+          "cookies": {
+            "type": "array",
+            "description": "Cookies to set before loading.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "domain": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "expires": {
+                  "type": "number"
+                },
+                "httpOnly": {
+                  "type": "boolean"
+                },
+                "secure": {
+                  "type": "boolean"
+                },
+                "sameSite": {
+                  "type": "string",
+                  "enum": [
+                    "Strict",
+                    "Lax",
+                    "None"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ]
+            }
+          },
+          "addScriptTag": {
+            "type": "array",
+            "description": "Scripts to inject.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "addStyleTag": {
+            "type": "array",
+            "description": "Styles to inject.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "rejectResourceTypes": {
+            "type": "array",
+            "description": "Block these resource types.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "document",
+                "stylesheet",
+                "image",
+                "media",
+                "font",
+                "script",
+                "texttrack",
+                "xhr",
+                "fetch",
+                "prefetch",
+                "eventsource",
+                "websocket",
+                "manifest",
+                "signedexchange",
+                "ping",
+                "cspviolationreport",
+                "preflight",
+                "other"
+              ]
+            }
+          },
+          "allowResourceTypes": {
+            "type": "array",
+            "description": "Only allow these resource types.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "document",
+                "stylesheet",
+                "image",
+                "media",
+                "font",
+                "script",
+                "texttrack",
+                "xhr",
+                "fetch",
+                "prefetch",
+                "eventsource",
+                "websocket",
+                "manifest",
+                "signedexchange",
+                "ping",
+                "cspviolationreport",
+                "preflight",
+                "other"
+              ]
+            }
+          },
+          "rejectRequestPattern": {
+            "type": "array",
+            "description": "Block requests matching these regexes.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowRequestPattern": {
+            "type": "array",
+            "description": "Only allow requests matching these regexes.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cacheTTL": {
+            "type": "integer",
+            "description": "Seconds to cache the result (0 to 86400, default 5; 0 turns caching off).",
+            "minimum": 0,
+            "maximum": 86400
+          },
+          "elements": {
+            "type": "array",
+            "description": "CSS selectors to extract.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "selector": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "selector"
+              ]
+            }
+          }
+        },
+        "required": [
+          "elements"
+        ]
+      }
+    },
+    {
+      "name": "extract_json",
+      "description": "Render a page and extract structured data with AI from a prompt and/or a JSON schema. Uses Workers AI by default (billed separately) or your own model via custom_ai. Send url or html. Billed by browser time (header X-Browser-Ms-Used).",
+      "method": "POST",
+      "path": "/json",
+      "query_params": [
+        "cacheTTL"
+      ],
+      "timeout_ms": 120000,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Page to load. Send url or html, not both."
+          },
+          "html": {
+            "type": "string",
+            "description": "HTML to render instead of loading a URL."
+          },
+          "gotoOptions": {
+            "type": "object",
+            "description": "Navigation options.",
+            "properties": {
+              "waitUntil": {
+                "type": "string",
+                "description": "When navigation counts as done. Default domcontentloaded.",
+                "enum": [
+                  "load",
+                  "domcontentloaded",
+                  "networkidle0",
+                  "networkidle2"
+                ]
+              },
+              "timeout": {
+                "type": "integer",
+                "description": "Navigation timeout in ms (default 30000, max 60000).",
+                "maximum": 60000
+              },
+              "referer": {
+                "type": "string"
+              },
+              "referrerPolicy": {
+                "type": "string"
+              }
+            }
+          },
+          "waitForSelector": {
+            "type": "object",
+            "description": "Wait for an element before acting.",
+            "properties": {
+              "selector": {
+                "type": "string"
+              },
+              "visible": {
+                "type": "boolean"
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "timeout": {
+                "type": "integer",
+                "description": "ms, at most 120000",
+                "maximum": 120000
+              }
+            },
+            "required": [
+              "selector"
+            ]
+          },
+          "waitForTimeout": {
+            "type": "integer",
+            "description": "Extra wait in ms after loading (at most 120000; must be below actionTimeout).",
+            "maximum": 120000
+          },
+          "actionTimeout": {
+            "type": "integer",
+            "description": "Total time allowed for the page action in ms (default 30000, at most 120000; without it the request is capped at 60 s).",
+            "maximum": 120000
+          },
+          "viewport": {
+            "type": "object",
+            "description": "Default 1920x1080.",
+            "properties": {
+              "width": {
+                "type": "integer"
+              },
+              "height": {
+                "type": "integer"
+              },
+              "deviceScaleFactor": {
+                "type": "number"
+              },
+              "isMobile": {
+                "type": "boolean"
+              },
+              "hasTouch": {
+                "type": "boolean"
+              },
+              "isLandscape": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "width",
+              "height"
+            ]
+          },
+          "userAgent": {
+            "type": "string"
+          },
+          "setExtraHTTPHeaders": {
+            "type": "object",
+            "description": "Extra request headers.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "setJavaScriptEnabled": {
+            "type": "boolean"
+          },
+          "emulateMediaType": {
+            "type": "string",
+            "description": "For example print or screen."
+          },
+          "bestAttempt": {
+            "type": "boolean",
+            "description": "Carry on when awaited events fail or time out."
+          },
+          "authenticate": {
+            "type": "object",
+            "description": "HTTP basic auth for the page.",
+            "properties": {
+              "username": {
+                "type": "string"
+              },
+              "password": {
+                "type": "string"
+              }
+            }
+          },
+          "cookies": {
+            "type": "array",
+            "description": "Cookies to set before loading.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "domain": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "expires": {
+                  "type": "number"
+                },
+                "httpOnly": {
+                  "type": "boolean"
+                },
+                "secure": {
+                  "type": "boolean"
+                },
+                "sameSite": {
+                  "type": "string",
+                  "enum": [
+                    "Strict",
+                    "Lax",
+                    "None"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ]
+            }
+          },
+          "addScriptTag": {
+            "type": "array",
+            "description": "Scripts to inject.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "addStyleTag": {
+            "type": "array",
+            "description": "Styles to inject.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "rejectResourceTypes": {
+            "type": "array",
+            "description": "Block these resource types.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "document",
+                "stylesheet",
+                "image",
+                "media",
+                "font",
+                "script",
+                "texttrack",
+                "xhr",
+                "fetch",
+                "prefetch",
+                "eventsource",
+                "websocket",
+                "manifest",
+                "signedexchange",
+                "ping",
+                "cspviolationreport",
+                "preflight",
+                "other"
+              ]
+            }
+          },
+          "allowResourceTypes": {
+            "type": "array",
+            "description": "Only allow these resource types.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "document",
+                "stylesheet",
+                "image",
+                "media",
+                "font",
+                "script",
+                "texttrack",
+                "xhr",
+                "fetch",
+                "prefetch",
+                "eventsource",
+                "websocket",
+                "manifest",
+                "signedexchange",
+                "ping",
+                "cspviolationreport",
+                "preflight",
+                "other"
+              ]
+            }
+          },
+          "rejectRequestPattern": {
+            "type": "array",
+            "description": "Block requests matching these regexes.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowRequestPattern": {
+            "type": "array",
+            "description": "Only allow requests matching these regexes.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cacheTTL": {
+            "type": "integer",
+            "description": "Seconds to cache the result (0 to 86400, default 5; 0 turns caching off).",
+            "minimum": 0,
+            "maximum": 86400
+          },
+          "prompt": {
+            "type": "string",
+            "description": "What to extract, in plain words."
+          },
+          "response_format": {
+            "type": "object",
+            "description": "JSON schema for the result.",
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "json_schema"
+              },
+              "json_schema": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "custom_ai": {
+            "type": "array",
+            "description": "Your own models to use instead of Workers AI, tried in order.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "model": {
+                  "type": "string",
+                  "description": "provider/model, for example openai/gpt-5.5."
+                },
+                "authorization": {
+                  "type": "string",
+                  "description": "Bearer <provider key>"
+                }
+              },
+              "required": [
+                "model"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "get_accessibility_tree",
+      "description": "Render a page and return its accessibility tree (roles, names, values and states). Send url or html. Billed by browser time (header X-Browser-Ms-Used).",
+      "method": "POST",
+      "path": "/accessibilityTree",
+      "query_params": [
+        "cacheTTL"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Page to load. Send url or html, not both."
+          },
+          "html": {
+            "type": "string",
+            "description": "HTML to render instead of loading a URL."
+          },
+          "gotoOptions": {
+            "type": "object",
+            "description": "Navigation options.",
+            "properties": {
+              "waitUntil": {
+                "type": "string",
+                "description": "When navigation counts as done. Default domcontentloaded.",
+                "enum": [
+                  "load",
+                  "domcontentloaded",
+                  "networkidle0",
+                  "networkidle2"
+                ]
+              },
+              "timeout": {
+                "type": "integer",
+                "description": "Navigation timeout in ms (default 30000, max 60000).",
+                "maximum": 60000
+              },
+              "referer": {
+                "type": "string"
+              },
+              "referrerPolicy": {
+                "type": "string"
+              }
+            }
+          },
+          "waitForSelector": {
+            "type": "object",
+            "description": "Wait for an element before acting.",
+            "properties": {
+              "selector": {
+                "type": "string"
+              },
+              "visible": {
+                "type": "boolean"
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "timeout": {
+                "type": "integer",
+                "description": "ms, at most 120000",
+                "maximum": 120000
+              }
+            },
+            "required": [
+              "selector"
+            ]
+          },
+          "waitForTimeout": {
+            "type": "integer",
+            "description": "Extra wait in ms after loading (at most 120000; must be below actionTimeout).",
+            "maximum": 120000
+          },
+          "actionTimeout": {
+            "type": "integer",
+            "description": "Total time allowed for the page action in ms (default 30000, at most 120000; without it the request is capped at 60 s).",
+            "maximum": 120000
+          },
+          "viewport": {
+            "type": "object",
+            "description": "Default 1920x1080.",
+            "properties": {
+              "width": {
+                "type": "integer"
+              },
+              "height": {
+                "type": "integer"
+              },
+              "deviceScaleFactor": {
+                "type": "number"
+              },
+              "isMobile": {
+                "type": "boolean"
+              },
+              "hasTouch": {
+                "type": "boolean"
+              },
+              "isLandscape": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "width",
+              "height"
+            ]
+          },
+          "userAgent": {
+            "type": "string"
+          },
+          "setExtraHTTPHeaders": {
+            "type": "object",
+            "description": "Extra request headers.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "setJavaScriptEnabled": {
+            "type": "boolean"
+          },
+          "emulateMediaType": {
+            "type": "string",
+            "description": "For example print or screen."
+          },
+          "bestAttempt": {
+            "type": "boolean",
+            "description": "Carry on when awaited events fail or time out."
+          },
+          "authenticate": {
+            "type": "object",
+            "description": "HTTP basic auth for the page.",
+            "properties": {
+              "username": {
+                "type": "string"
+              },
+              "password": {
+                "type": "string"
+              }
+            }
+          },
+          "cookies": {
+            "type": "array",
+            "description": "Cookies to set before loading.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "domain": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "expires": {
+                  "type": "number"
+                },
+                "httpOnly": {
+                  "type": "boolean"
+                },
+                "secure": {
+                  "type": "boolean"
+                },
+                "sameSite": {
+                  "type": "string",
+                  "enum": [
+                    "Strict",
+                    "Lax",
+                    "None"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ]
+            }
+          },
+          "addScriptTag": {
+            "type": "array",
+            "description": "Scripts to inject.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "addStyleTag": {
+            "type": "array",
+            "description": "Styles to inject.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "rejectResourceTypes": {
+            "type": "array",
+            "description": "Block these resource types.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "document",
+                "stylesheet",
+                "image",
+                "media",
+                "font",
+                "script",
+                "texttrack",
+                "xhr",
+                "fetch",
+                "prefetch",
+                "eventsource",
+                "websocket",
+                "manifest",
+                "signedexchange",
+                "ping",
+                "cspviolationreport",
+                "preflight",
+                "other"
+              ]
+            }
+          },
+          "allowResourceTypes": {
+            "type": "array",
+            "description": "Only allow these resource types.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "document",
+                "stylesheet",
+                "image",
+                "media",
+                "font",
+                "script",
+                "texttrack",
+                "xhr",
+                "fetch",
+                "prefetch",
+                "eventsource",
+                "websocket",
+                "manifest",
+                "signedexchange",
+                "ping",
+                "cspviolationreport",
+                "preflight",
+                "other"
+              ]
+            }
+          },
+          "rejectRequestPattern": {
+            "type": "array",
+            "description": "Block requests matching these regexes.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowRequestPattern": {
+            "type": "array",
+            "description": "Only allow requests matching these regexes.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cacheTTL": {
+            "type": "integer",
+            "description": "Seconds to cache the result (0 to 86400, default 5; 0 turns caching off).",
+            "minimum": 0,
+            "maximum": 86400
+          },
+          "interestingOnly": {
+            "type": "boolean",
+            "description": "Only nodes that matter for accessibility."
+          },
+          "root": {
+            "type": "string",
+            "description": "CSS selector of the subtree root."
+          }
+        }
+      }
+    },
+    {
+      "name": "take_snapshot",
+      "description": "Render a page once and return several formats together (default content and screenshot; screenshot and pdf come back base64). If one format fails the whole call fails. Send url or html. Billed by browser time (header X-Browser-Ms-Used).",
+      "method": "POST",
+      "path": "/snapshot",
+      "query_params": [
+        "cacheTTL"
+      ],
+      "timeout_ms": 120000,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Page to load. Send url or html, not both."
+          },
+          "html": {
+            "type": "string",
+            "description": "HTML to render instead of loading a URL."
+          },
+          "gotoOptions": {
+            "type": "object",
+            "description": "Navigation options.",
+            "properties": {
+              "waitUntil": {
+                "type": "string",
+                "description": "When navigation counts as done. Default domcontentloaded.",
+                "enum": [
+                  "load",
+                  "domcontentloaded",
+                  "networkidle0",
+                  "networkidle2"
+                ]
+              },
+              "timeout": {
+                "type": "integer",
+                "description": "Navigation timeout in ms (default 30000, max 60000).",
+                "maximum": 60000
+              },
+              "referer": {
+                "type": "string"
+              },
+              "referrerPolicy": {
+                "type": "string"
+              }
+            }
+          },
+          "waitForSelector": {
+            "type": "object",
+            "description": "Wait for an element before acting.",
+            "properties": {
+              "selector": {
+                "type": "string"
+              },
+              "visible": {
+                "type": "boolean"
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "timeout": {
+                "type": "integer",
+                "description": "ms, at most 120000",
+                "maximum": 120000
+              }
+            },
+            "required": [
+              "selector"
+            ]
+          },
+          "waitForTimeout": {
+            "type": "integer",
+            "description": "Extra wait in ms after loading (at most 120000; must be below actionTimeout).",
+            "maximum": 120000
+          },
+          "actionTimeout": {
+            "type": "integer",
+            "description": "Total time allowed for the page action in ms (default 30000, at most 120000; without it the request is capped at 60 s).",
+            "maximum": 120000
+          },
+          "viewport": {
+            "type": "object",
+            "description": "Default 1920x1080.",
+            "properties": {
+              "width": {
+                "type": "integer"
+              },
+              "height": {
+                "type": "integer"
+              },
+              "deviceScaleFactor": {
+                "type": "number"
+              },
+              "isMobile": {
+                "type": "boolean"
+              },
+              "hasTouch": {
+                "type": "boolean"
+              },
+              "isLandscape": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "width",
+              "height"
+            ]
+          },
+          "userAgent": {
+            "type": "string"
+          },
+          "setExtraHTTPHeaders": {
+            "type": "object",
+            "description": "Extra request headers.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "setJavaScriptEnabled": {
+            "type": "boolean"
+          },
+          "emulateMediaType": {
+            "type": "string",
+            "description": "For example print or screen."
+          },
+          "bestAttempt": {
+            "type": "boolean",
+            "description": "Carry on when awaited events fail or time out."
+          },
+          "authenticate": {
+            "type": "object",
+            "description": "HTTP basic auth for the page.",
+            "properties": {
+              "username": {
+                "type": "string"
+              },
+              "password": {
+                "type": "string"
+              }
+            }
+          },
+          "cookies": {
+            "type": "array",
+            "description": "Cookies to set before loading.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "domain": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "expires": {
+                  "type": "number"
+                },
+                "httpOnly": {
+                  "type": "boolean"
+                },
+                "secure": {
+                  "type": "boolean"
+                },
+                "sameSite": {
+                  "type": "string",
+                  "enum": [
+                    "Strict",
+                    "Lax",
+                    "None"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ]
+            }
+          },
+          "addScriptTag": {
+            "type": "array",
+            "description": "Scripts to inject.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "addStyleTag": {
+            "type": "array",
+            "description": "Styles to inject.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "rejectResourceTypes": {
+            "type": "array",
+            "description": "Block these resource types.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "document",
+                "stylesheet",
+                "image",
+                "media",
+                "font",
+                "script",
+                "texttrack",
+                "xhr",
+                "fetch",
+                "prefetch",
+                "eventsource",
+                "websocket",
+                "manifest",
+                "signedexchange",
+                "ping",
+                "cspviolationreport",
+                "preflight",
+                "other"
+              ]
+            }
+          },
+          "allowResourceTypes": {
+            "type": "array",
+            "description": "Only allow these resource types.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "document",
+                "stylesheet",
+                "image",
+                "media",
+                "font",
+                "script",
+                "texttrack",
+                "xhr",
+                "fetch",
+                "prefetch",
+                "eventsource",
+                "websocket",
+                "manifest",
+                "signedexchange",
+                "ping",
+                "cspviolationreport",
+                "preflight",
+                "other"
+              ]
+            }
+          },
+          "rejectRequestPattern": {
+            "type": "array",
+            "description": "Block requests matching these regexes.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowRequestPattern": {
+            "type": "array",
+            "description": "Only allow requests matching these regexes.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cacheTTL": {
+            "type": "integer",
+            "description": "Seconds to cache the result (0 to 86400, default 5; 0 turns caching off).",
+            "minimum": 0,
+            "maximum": 86400
+          },
+          "formats": {
+            "type": "array",
+            "description": "At least two formats.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "content",
+                "screenshot",
+                "markdown",
+                "accessibilityTree",
+                "pdf",
+                "links",
+                "scrape",
+                "json"
+              ]
+            },
+            "minItems": 2
+          },
+          "screenshotOptions": {
+            "type": "object",
+            "description": "Screenshot options.",
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "Default png.",
+                "enum": [
+                  "png",
+                  "jpeg",
+                  "webp"
+                ]
+              },
+              "fullPage": {
+                "type": "boolean"
+              },
+              "quality": {
+                "type": "integer",
+                "description": "jpeg and webp only, 0 to 100."
+              },
+              "omitBackground": {
+                "type": "boolean"
+              },
+              "clip": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "width": {
+                    "type": "number"
+                  },
+                  "height": {
+                    "type": "number"
+                  },
+                  "scale": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "width",
+                  "height"
+                ]
+              },
+              "captureBeyondViewport": {
+                "type": "boolean"
+              },
+              "optimizeForSpeed": {
+                "type": "boolean"
+              },
+              "fromSurface": {
+                "type": "boolean"
+              }
+            }
+          },
+          "pdfOptions": {
+            "type": "object",
+            "description": "PDF options.",
+            "properties": {
+              "format": {
+                "type": "string",
+                "description": "Paper size (default letter); wins over width and height.",
+                "enum": [
+                  "letter",
+                  "legal",
+                  "tabloid",
+                  "ledger",
+                  "a0",
+                  "a1",
+                  "a2",
+                  "a3",
+                  "a4",
+                  "a5",
+                  "a6"
+                ]
+              },
+              "landscape": {
+                "type": "boolean"
+              },
+              "printBackground": {
+                "type": "boolean"
+              },
+              "displayHeaderFooter": {
+                "type": "boolean"
+              },
+              "headerTemplate": {
+                "type": "string"
+              },
+              "footerTemplate": {
+                "type": "string"
+              },
+              "margin": {
+                "type": "object",
+                "properties": {
+                  "top": {
+                    "type": "string",
+                    "description": "CSS length, for example 1cm or 20px."
+                  },
+                  "right": {
+                    "type": "string",
+                    "description": "CSS length, for example 1cm or 20px."
+                  },
+                  "bottom": {
+                    "type": "string",
+                    "description": "CSS length, for example 1cm or 20px."
+                  },
+                  "left": {
+                    "type": "string",
+                    "description": "CSS length, for example 1cm or 20px."
+                  }
+                }
+              },
+              "width": {
+                "type": "string",
+                "description": "CSS length, for example 1cm or 20px."
+              },
+              "height": {
+                "type": "string",
+                "description": "CSS length, for example 1cm or 20px."
+              },
+              "scale": {
+                "type": "number",
+                "description": "0.1 to 2, default 1."
+              },
+              "pageRanges": {
+                "type": "string",
+                "description": "For example 1-3, 5."
+              },
+              "preferCSSPageSize": {
+                "type": "boolean"
+              },
+              "omitBackground": {
+                "type": "boolean"
+              },
+              "outline": {
+                "type": "boolean"
+              },
+              "tagged": {
+                "type": "boolean"
+              },
+              "timeout": {
+                "type": "integer"
+              }
+            }
+          },
+          "elements": {
+            "type": "array",
+            "description": "CSS selectors to extract.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "selector": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "selector"
+              ]
+            }
+          },
+          "prompt": {
+            "type": "string",
+            "description": "What to extract, in plain words."
+          },
+          "response_format": {
+            "type": "object",
+            "description": "JSON schema for the result.",
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "json_schema"
+              },
+              "json_schema": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "custom_ai": {
+            "type": "array",
+            "description": "Your own models to use instead of Workers AI, tried in order.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "model": {
+                  "type": "string",
+                  "description": "provider/model, for example openai/gpt-5.5."
+                },
+                "authorization": {
+                  "type": "string",
+                  "description": "Bearer <provider key>"
+                }
+              },
+              "required": [
+                "model"
+              ]
+            }
+          },
+          "visibleLinksOnly": {
+            "type": "boolean"
+          },
+          "excludeExternalLinks": {
+            "type": "boolean"
+          },
+          "interestingOnly": {
+            "type": "boolean"
+          },
+          "root": {
+            "type": "string"
+          },
+          "selector": {
+            "type": "string"
+          },
+          "scrollPage": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "start_crawl",
+      "description": "Start crawling a site from url (following links and/or sitemaps) and get a job id. Poll get_crawl with limit 1 until the status is no longer running, then page through records. robots.txt is respected; jobs run up to 7 days and results are kept 14 days. render false does a cheaper static fetch.",
+      "method": "POST",
+      "path": "/crawl",
+      "query_params": [
+        "cacheTTL"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Starting URL."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Pages to crawl (default 10, up to 100000)."
+          },
+          "depth": {
+            "type": "integer",
+            "description": "Link depth (default 100000)."
+          },
+          "source": {
+            "type": "string",
+            "description": "How to find pages (default all).",
+            "enum": [
+              "sitemaps",
+              "links",
+              "all"
+            ]
+          },
+          "maxAge": {
+            "type": "integer",
+            "description": "Reuse pages cached within this many seconds (default 86400, up to 604800)."
+          },
+          "modifiedSince": {
+            "type": "integer",
+            "description": "Only pages modified after this Unix time."
+          },
+          "formats": {
+            "type": "array",
+            "description": "Output formats (default html). screenshot, pdf, scrape and accessibilityTree need render true.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "html",
+                "markdown",
+                "json",
+                "links",
+                "screenshot",
+                "pdf",
+                "scrape",
+                "accessibilityTree"
+              ]
+            }
+          },
+          "render": {
+            "type": "boolean",
+            "description": "Render with a browser (default true)."
+          },
+          "jsonOptions": {
+            "type": "object",
+            "description": "For the json format.",
+            "properties": {
+              "prompt": {
+                "type": "string",
+                "description": "What to extract, in plain words."
+              },
+              "response_format": {
+                "type": "object",
+                "description": "JSON schema for the result.",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "description": "json_schema"
+                  },
+                  "json_schema": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              },
+              "custom_ai": {
+                "type": "array",
+                "description": "Your own models to use instead of Workers AI, tried in order.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "model": {
+                      "type": "string",
+                      "description": "provider/model, for example openai/gpt-5.5."
+                    },
+                    "authorization": {
+                      "type": "string",
+                      "description": "Bearer <provider key>"
+                    }
+                  },
+                  "required": [
+                    "model"
+                  ]
+                }
+              }
+            }
+          },
+          "elements": {
+            "type": "array",
+            "description": "CSS selectors to extract.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "selector": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "selector"
+              ]
+            }
+          },
+          "options": {
+            "type": "object",
+            "description": "Which links to follow.",
+            "properties": {
+              "includeExternalLinks": {
+                "type": "boolean"
+              },
+              "includeSubdomains": {
+                "type": "boolean"
+              },
+              "includePatterns": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "excludePatterns": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "crawlPurposes": {
+            "type": "array",
+            "description": "Declared use of the content (default all three).",
+            "items": {
+              "type": "string",
+              "enum": [
+                "search",
+                "ai-input",
+                "ai-train"
+              ]
+            }
+          },
+          "contentUse": {
+            "type": "string",
+            "enum": [
+              "reference",
+              "full"
+            ]
+          },
+          "gotoOptions": {
+            "type": "object",
+            "description": "Navigation options.",
+            "properties": {
+              "waitUntil": {
+                "type": "string",
+                "description": "When navigation counts as done. Default domcontentloaded.",
+                "enum": [
+                  "load",
+                  "domcontentloaded",
+                  "networkidle0",
+                  "networkidle2"
+                ]
+              },
+              "timeout": {
+                "type": "integer",
+                "description": "Navigation timeout in ms (default 30000, max 60000).",
+                "maximum": 60000
+              },
+              "referer": {
+                "type": "string"
+              },
+              "referrerPolicy": {
+                "type": "string"
+              }
+            }
+          },
+          "waitForSelector": {
+            "type": "object",
+            "description": "Wait for an element before acting.",
+            "properties": {
+              "selector": {
+                "type": "string"
+              },
+              "visible": {
+                "type": "boolean"
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "timeout": {
+                "type": "integer",
+                "description": "ms, at most 120000",
+                "maximum": 120000
+              }
+            },
+            "required": [
+              "selector"
+            ]
+          },
+          "waitForTimeout": {
+            "type": "integer",
+            "description": "Extra wait in ms after loading (at most 120000; must be below actionTimeout).",
+            "maximum": 120000
+          },
+          "viewport": {
+            "type": "object",
+            "description": "Default 1920x1080.",
+            "properties": {
+              "width": {
+                "type": "integer"
+              },
+              "height": {
+                "type": "integer"
+              },
+              "deviceScaleFactor": {
+                "type": "number"
+              },
+              "isMobile": {
+                "type": "boolean"
+              },
+              "hasTouch": {
+                "type": "boolean"
+              },
+              "isLandscape": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "width",
+              "height"
+            ]
+          },
+          "userAgent": {
+            "type": "string"
+          },
+          "setExtraHTTPHeaders": {
+            "type": "object",
+            "description": "Extra request headers.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "cookies": {
+            "type": "array",
+            "description": "Cookies to set before loading.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "domain": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "expires": {
+                  "type": "number"
+                },
+                "httpOnly": {
+                  "type": "boolean"
+                },
+                "secure": {
+                  "type": "boolean"
+                },
+                "sameSite": {
+                  "type": "string",
+                  "enum": [
+                    "Strict",
+                    "Lax",
+                    "None"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ]
+            }
+          },
+          "authenticate": {
+            "type": "object",
+            "description": "HTTP basic auth for the page.",
+            "properties": {
+              "username": {
+                "type": "string"
+              },
+              "password": {
+                "type": "string"
+              }
+            }
+          },
+          "rejectResourceTypes": {
+            "type": "array",
+            "description": "Block these resource types.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "document",
+                "stylesheet",
+                "image",
+                "media",
+                "font",
+                "script",
+                "texttrack",
+                "xhr",
+                "fetch",
+                "prefetch",
+                "eventsource",
+                "websocket",
+                "manifest",
+                "signedexchange",
+                "ping",
+                "cspviolationreport",
+                "preflight",
+                "other"
+              ]
+            }
+          },
+          "rejectRequestPattern": {
+            "type": "array",
+            "description": "Block requests matching these regexes.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cacheTTL": {
+            "type": "integer",
+            "description": "Seconds to cache the result (0 to 86400, default 5; 0 turns caching off).",
+            "minimum": 0,
+            "maximum": 86400
+          }
+        },
+        "required": [
+          "url"
+        ]
+      }
+    },
+    {
+      "name": "get_crawl",
+      "description": "Get a crawl job's status and progress, and page through its records with cursor and limit (filter records by status).",
+      "method": "GET",
+      "path": "/crawl/{job_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "description": "Job id returned when the job was started."
+          },
+          "cursor": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Records per page (default 50)."
+          },
+          "status": {
+            "type": "string",
+            "description": "Only records in this state.",
+            "enum": [
+              "queued",
+              "errored",
+              "completed",
+              "disallowed",
+              "skipped",
+              "cancelled"
+            ]
+          }
+        },
+        "required": [
+          "job_id"
+        ]
+      }
+    },
+    {
+      "name": "cancel_crawl",
+      "description": "Cancel a crawl job.",
+      "method": "DELETE",
+      "path": "/crawl/{job_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "description": "Job id returned when the job was started."
+          }
+        },
+        "required": [
+          "job_id"
+        ]
+      }
+    },
+    {
+      "name": "get_crawl_record",
+      "description": "Download one crawled page in one format as a raw file (useful when the record holds metadata only, as for screenshots and PDFs or very large pages).",
+      "method": "GET",
+      "path": "/crawl/{job_id}/records/{record_id}/{format}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "description": "Job id returned when the job was started."
+          },
+          "record_id": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "html",
+              "markdown",
+              "json",
+              "links",
+              "screenshot",
+              "pdf",
+              "scrape",
+              "accessibilityTree"
+            ]
+          }
+        },
+        "required": [
+          "job_id",
+          "record_id",
+          "format"
+        ]
+      }
+    },
+    {
+      "name": "start_batch",
+      "description": "Render a list of URLs in the given formats as one background job and get a job id; poll get_batch. Each URL can override the shared options.",
+      "method": "POST",
+      "path": "/batch",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "urls": {
+            "type": "array",
+            "description": "Pages to render.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string",
+                  "description": "Your own id for the record."
+                },
+                "maxAge": {
+                  "type": "integer"
+                },
+                "options": {
+                  "type": "object",
+                  "description": "Per-URL option overrides."
+                }
+              },
+              "required": [
+                "url"
+              ]
+            }
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "html",
+                "markdown",
+                "json",
+                "links",
+                "screenshot",
+                "pdf",
+                "scrape",
+                "accessibilityTree"
+              ]
+            }
+          },
+          "options": {
+            "type": "object",
+            "description": "Shared page and format options (gotoOptions, elements, jsonOptions, pdfOptions, screenshotOptions and so on)."
+          },
+          "maxAge": {
+            "type": "integer",
+            "description": "Reuse results cached within this many seconds (default 3600)."
+          },
+          "crawlPurposes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "search",
+                "ai-input",
+                "ai-train"
+              ]
+            }
+          },
+          "contentUse": {
+            "type": "string",
+            "enum": [
+              "reference",
+              "full"
+            ]
+          }
+        },
+        "required": [
+          "urls",
+          "formats"
+        ]
+      }
+    },
+    {
+      "name": "get_batch",
+      "description": "Get a batch job's status and page through its records.",
+      "method": "GET",
+      "path": "/batch/{job_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "description": "Job id returned when the job was started."
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "1 to 100."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "errored",
+              "completed",
+              "disallowed",
+              "skipped",
+              "cancelled"
+            ]
+          }
+        },
+        "required": [
+          "job_id"
+        ]
+      }
+    },
+    {
+      "name": "cancel_batch",
+      "description": "Cancel a batch job.",
+      "method": "DELETE",
+      "path": "/batch/{job_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "description": "Job id returned when the job was started."
+          }
+        },
+        "required": [
+          "job_id"
+        ]
+      }
+    },
+    {
+      "name": "get_batch_record",
+      "description": "Download one batch result in one format as a raw file.",
+      "method": "GET",
+      "path": "/batch/{job_id}/records/{index}/{format}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "description": "Job id returned when the job was started."
+          },
+          "index": {
+            "type": "integer"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "html",
+              "markdown",
+              "json",
+              "links",
+              "screenshot",
+              "pdf",
+              "scrape",
+              "accessibilityTree"
+            ]
+          }
+        },
+        "required": [
+          "job_id",
+          "index",
+          "format"
+        ]
+      }
+    },
+    {
+      "name": "run_script",
+      "description": "Run your own Puppeteer, Playwright or raw CDP code in a new browser and get its return value. code is a function expression receiving {page, browser, ...}. The browser stays open for keep_alive ms (default 60000) so run_script_in_session can continue; session and target ids come back in the cf-browser-session-id and cf-browser-target-id headers.",
+      "method": "POST",
+      "path": "/script",
+      "query_params": [
+        "keep_alive",
+        "recording"
+      ],
+      "timeout_ms": 130000,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Function expression, for example async ({ page }) => { await page.goto('https://example.com'); return await page.title(); }"
+          },
+          "library": {
+            "type": "string",
+            "description": "Omit for raw CDP.",
+            "enum": [
+              "playwright",
+              "puppeteer"
+            ]
+          },
+          "timeout": {
+            "type": "integer",
+            "description": "ms, 1 to 120000 (default 60000).",
+            "maximum": 120000
+          },
+          "keep_alive": {
+            "type": "integer",
+            "description": "How long the browser stays open when idle, ms (10000 to 1200000).",
+            "minimum": 10000,
+            "maximum": 1200000
+          },
+          "recording": {
+            "type": "boolean",
+            "description": "Record the session."
+          }
+        },
+        "required": [
+          "code"
+        ]
+      }
+    },
+    {
+      "name": "run_script_in_session",
+      "description": "Run more code in a browser that run_script or create_browser_session started.",
+      "method": "POST",
+      "path": "/script/{session_id}",
+      "timeout_ms": 130000,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "Browser session id."
+          },
+          "code": {
+            "type": "string"
+          },
+          "library": {
+            "type": "string",
+            "enum": [
+              "playwright",
+              "puppeteer"
+            ]
+          },
+          "timeout": {
+            "type": "integer",
+            "maximum": 120000
+          },
+          "targetId": {
+            "type": "string",
+            "description": "Tab to use."
+          }
+        },
+        "required": [
+          "session_id",
+          "code"
+        ]
+      }
+    },
+    {
+      "name": "create_browser_session",
+      "description": "Start a browser session and get sessionId and webSocketDebuggerUrl for CDP (Playwright connectOverCDP or Puppeteer connect, sending the API token as a Bearer header). It closes after keep_alive ms idle (default 60000, up to 20 minutes). Billed by browser time and concurrency.",
+      "method": "POST",
+      "path": "/devtools/browser",
+      "query_params": [
+        "keep_alive",
+        "recording",
+        "targets",
+        "liveViewUrlExpiresInMs"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "keep_alive": {
+            "type": "integer",
+            "description": "ms, 10000 to 1200000.",
+            "minimum": 10000,
+            "maximum": 1200000
+          },
+          "recording": {
+            "type": "boolean",
+            "description": "Record the session for get_recording."
+          },
+          "targets": {
+            "type": "boolean",
+            "description": "Also return the open tabs with live view URLs."
+          },
+          "liveViewUrlExpiresInMs": {
+            "type": "integer",
+            "description": "60000 to 3600000."
+          },
+          "guardrails": {
+            "type": "object",
+            "description": "Limit which domains the browser may reach.",
+            "properties": {
+              "allowedDomains": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 50
+              },
+              "allowedDomainSets": {
+                "type": "array",
+                "description": "For example common-cdns.",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 4
+              },
+              "deniedDomains": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "deniedDomainSets": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "close_browser_session",
+      "description": "Close a browser session.",
+      "method": "DELETE",
+      "path": "/devtools/browser/{session_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "Browser session id."
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "list_browser_sessions",
+      "description": "List recent browser sessions with their start and end times, close reason and DevTools URLs.",
+      "method": "GET",
+      "path": "/devtools/session",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "description": "Up to 200."
+          },
+          "offset": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_browser_session",
+      "description": "Get one browser session.",
+      "method": "GET",
+      "path": "/devtools/session/{session_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "Browser session id."
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "list_tabs",
+      "description": "List the tabs of a browser session with their URLs and DevTools links.",
+      "method": "GET",
+      "path": "/devtools/browser/{session_id}/json/list",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "Browser session id."
+          },
+          "liveViewUrlExpiresInMs": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "open_tab",
+      "description": "Open a new tab in a browser session.",
+      "method": "PUT",
+      "path": "/devtools/browser/{session_id}/json/new",
+      "query_params": [
+        "url"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "Browser session id."
+          },
+          "url": {
+            "type": "string",
+            "description": "Page to open."
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "create_live_view",
+      "description": "Create a live view link to watch or control a browser session in a web page: mode tab (one tab), full (whole browser) or devtools. Set guardrails {mode: readonly} for view-only.",
+      "method": "POST",
+      "path": "/devtools/browser/{session_id}/live_view",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "Browser session id."
+          },
+          "expiresInMs": {
+            "type": "integer",
+            "description": "60000 to 3600000 (default 300000)."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "devtools",
+              "tab",
+              "full"
+            ]
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "guardrails": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "readonly"
+                ]
+              }
+            }
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "get_recording",
+      "description": "Get a recorded session (rrweb events per tab) for a session started with recording.",
+      "method": "GET",
+      "path": "/recording/{session_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "Browser session id."
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "get_recording_network",
+      "description": "Get the network requests of a recorded session, optionally as HAR.",
+      "method": "GET",
+      "path": "/recording/{session_id}/network",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "Browser session id."
+          },
+          "target": {
+            "type": "string",
+            "description": "Tab id."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "har"
+            ]
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    }
+  ]
+}

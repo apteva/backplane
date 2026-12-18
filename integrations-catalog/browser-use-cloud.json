@@ -1,0 +1,2631 @@
+{
+  "slug": "browser-use-cloud",
+  "name": "Browser Use Cloud",
+  "description": "Browser Use Cloud API v4: on-demand stealth Chrome browsers over CDP (with live view, residential proxies in many countries, CAPTCHA solving, recordings and downloads), persistent profiles, and Browser Use agent runs that complete a task in a browser and return text or structured JSON. Pay as you go per browser-minute.",
+  "logo": "https://www.google.com/s2/favicons?domain=browser-use.com&sz=128",
+  "categories": [
+    "browser-automation",
+    "headless-browser",
+    "ai-agents",
+    "scraping",
+    "cdp"
+  ],
+  "base_url": "https://{{credential.api_host}}/api/v4",
+  "auth": {
+    "types": [
+      "api_key"
+    ],
+    "headers": {
+      "X-Browser-Use-API-Key": "{{api_key}}"
+    },
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "description": "Create one at https://cloud.browser-use.com/settings?tab=api-keys (starts with bu_). EU keys only work with the EU region."
+      },
+      {
+        "name": "api_host",
+        "label": "Region",
+        "description": "api.browser-use.com is the US; api.eu.browser-use.com is the EU and needs an EU key.",
+        "type": "select",
+        "options": [
+          "api.browser-use.com",
+          "api.eu.browser-use.com"
+        ],
+        "default": "api.browser-use.com",
+        "required": false,
+        "exposure": "public"
+      }
+    ]
+  },
+  "health_check": {
+    "tool": "list_browsers"
+  },
+  "tools": [
+    {
+      "name": "create_browser",
+      "description": "Start a cloud Chrome browser and get its cdpUrl (connect Playwright or Puppeteer with connectOverCDP) and liveUrl (an embeddable live view; treat both URLs as secrets). Billed per minute at your account rate until stopped or until timeout (minutes, default 60, max 240); closing the CDP connection does not stop it. Defaults: US residential proxy (set proxyCountryCode to null for none) and CAPTCHA solving on. Pass profileId to reuse saved logins.",
+      "method": "POST",
+      "path": "/browsers",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The ID of the profile to use for the session"
+          },
+          "networkPolicyId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "ID of a network policy that allows or blocks domains for this browser. Policy changes reach the browser within seconds."
+          },
+          "proxyCountryCode": {
+            "type": "string",
+            "enum": [
+              "ad",
+              "ae",
+              "af",
+              "ag",
+              "ai",
+              "al",
+              "am",
+              "an",
+              "ao",
+              "aq",
+              "ar",
+              "as",
+              "at",
+              "au",
+              "aw",
+              "az",
+              "ba",
+              "bb",
+              "bd",
+              "be",
+              "bf",
+              "bg",
+              "bh",
+              "bi",
+              "bj",
+              "bl",
+              "bm",
+              "bn",
+              "bo",
+              "bq",
+              "br",
+              "bs",
+              "bt",
+              "bv",
+              "bw",
+              "by",
+              "bz",
+              "ca",
+              "cc",
+              "cd",
+              "cf",
+              "cg",
+              "ch",
+              "ci",
+              "ck",
+              "cl",
+              "cm",
+              "co",
+              "cr",
+              "cs",
+              "cu",
+              "cv",
+              "cw",
+              "cx",
+              "cy",
+              "cz",
+              "de",
+              "dj",
+              "dk",
+              "dm",
+              "do",
+              "dz",
+              "ec",
+              "ee",
+              "eg",
+              "eh",
+              "er",
+              "es",
+              "et",
+              "fi",
+              "fj",
+              "fk",
+              "fm",
+              "fo",
+              "fr",
+              "ga",
+              "gd",
+              "ge",
+              "gf",
+              "gg",
+              "gh",
+              "gi",
+              "gl",
+              "gm",
+              "gn",
+              "gp",
+              "gq",
+              "gr",
+              "gs",
+              "gt",
+              "gu",
+              "gw",
+              "gy",
+              "hk",
+              "hm",
+              "hn",
+              "hr",
+              "ht",
+              "hu",
+              "id",
+              "ie",
+              "il",
+              "im",
+              "in",
+              "iq",
+              "ir",
+              "is",
+              "it",
+              "je",
+              "jm",
+              "jo",
+              "jp",
+              "ke",
+              "kg",
+              "kh",
+              "ki",
+              "km",
+              "kn",
+              "kp",
+              "kr",
+              "kw",
+              "ky",
+              "kz",
+              "la",
+              "lb",
+              "lc",
+              "li",
+              "lk",
+              "lr",
+              "ls",
+              "lt",
+              "lu",
+              "lv",
+              "ly",
+              "ma",
+              "mc",
+              "md",
+              "me",
+              "mf",
+              "mg",
+              "mh",
+              "mk",
+              "ml",
+              "mm",
+              "mn",
+              "mo",
+              "mp",
+              "mq",
+              "mr",
+              "ms",
+              "mt",
+              "mu",
+              "mv",
+              "mw",
+              "mx",
+              "my",
+              "mz",
+              "na",
+              "nc",
+              "ne",
+              "nf",
+              "ng",
+              "ni",
+              "nl",
+              "no",
+              "np",
+              "nr",
+              "nu",
+              "nz",
+              "om",
+              "pa",
+              "pe",
+              "pf",
+              "pg",
+              "ph",
+              "pk",
+              "pl",
+              "pm",
+              "pn",
+              "pr",
+              "ps",
+              "pt",
+              "pw",
+              "py",
+              "qa",
+              "re",
+              "ro",
+              "rs",
+              "ru",
+              "rw",
+              "sa",
+              "sb",
+              "sc",
+              "sd",
+              "se",
+              "sg",
+              "sh",
+              "si",
+              "sj",
+              "sk",
+              "sl",
+              "sm",
+              "sn",
+              "so",
+              "sr",
+              "ss",
+              "st",
+              "sv",
+              "sx",
+              "sy",
+              "sz",
+              "tc",
+              "td",
+              "tf",
+              "tg",
+              "th",
+              "tj",
+              "tk",
+              "tl",
+              "tm",
+              "tn",
+              "to",
+              "tr",
+              "tt",
+              "tv",
+              "tw",
+              "tz",
+              "ua",
+              "ug",
+              "uk",
+              "us",
+              "uy",
+              "uz",
+              "va",
+              "vc",
+              "ve",
+              "vg",
+              "vi",
+              "vn",
+              "vu",
+              "wf",
+              "ws",
+              "xk",
+              "ye",
+              "yt",
+              "za",
+              "zm",
+              "zw"
+            ],
+            "description": "Country code for proxy location. Defaults to US. Set to null to disable proxy.",
+            "default": "us"
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Labels for this browser. Up to 10 key-value pairs. Filterable on the browsers list and in the dashboard history."
+          },
+          "timeout": {
+            "minimum": 1,
+            "maximum": 240,
+            "type": "integer",
+            "description": "The timeout for the session in minutes. All users can use up to 240 minutes (4 hours). Browser sessions are charged per browser-hour at your account rate.",
+            "default": 60
+          },
+          "browserScreenWidth": {
+            "type": "integer",
+            "minimum": 320,
+            "maximum": 6144,
+            "description": "Custom screen width in pixels for the browser."
+          },
+          "browserScreenHeight": {
+            "type": "integer",
+            "minimum": 320,
+            "maximum": 3456,
+            "description": "Custom screen height in pixels for the browser."
+          },
+          "allowResizing": {
+            "type": "boolean",
+            "description": "Whether to allow the browser to be resized during the session (not recommended since it reduces stealthiness).",
+            "default": false
+          },
+          "cdpCompression": {
+            "type": "boolean",
+            "description": "Whether the CDP WebSocket accepts permessage-deflate compression from a client that offers it, such as Playwright. It reduces the network traffic of the connection. Without a value, the setting of the project decides."
+          },
+          "pdfRendererEnabled": {
+            "type": "boolean",
+            "description": "Whether Chrome renders PDFs in a tab. Set to false to stop the in-tab render; the file is saved to the session's download directory either way.",
+            "default": true
+          },
+          "solveCaptchas": {
+            "type": "boolean",
+            "description": "Whether the browser detects and solves CAPTCHAs on its own. Set to false to handle CAPTCHAs yourself. Defaults to true.",
+            "default": true
+          },
+          "customProxy": {
+            "type": "object",
+            "description": "Custom proxy settings to use for the session. If not provided, our proxies will be used. Custom proxies are an enterprise feature: contact sales@browser-use.com to enable them.",
+            "properties": {
+              "host": {
+                "type": "string",
+                "description": "Host of the proxy.",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "port": {
+                "type": "integer",
+                "description": "Port of the proxy.",
+                "minimum": 1,
+                "maximum": 65535
+              },
+              "username": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048,
+                "description": "Username for proxy authentication."
+              },
+              "password": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8192,
+                "description": "Password for proxy authentication."
+              },
+              "ignoreCertErrors": {
+                "type": "boolean",
+                "description": "Ignore TLS certificate errors. Enable this if your proxy uses a self-signed or untrusted certificate (e.g. Burp Suite, corporate proxies).",
+                "default": false
+              },
+              "protocol": {
+                "type": "string",
+                "enum": [
+                  "http",
+                  "https"
+                ],
+                "description": "Protocol of the connection to the proxy. Use https for a proxy that accepts only TLS. Defaults to https on port 443 and to http on other ports."
+              },
+              "caBundle": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 16384,
+                "description": "PEM certificates that the browser and the proxy connection trust in addition to the public roots, such as the CA of a TLS-intercepting proxy. Other sites keep full certificate checks."
+              },
+              "caBundleUrl": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048,
+                "description": "HTTPS URL of PEM certificates that Browser Use downloads and trusts in the same way as caBundle. Send either caBundle or caBundleUrl."
+              }
+            },
+            "required": [
+              "host",
+              "port"
+            ]
+          },
+          "enableRecording": {
+            "type": "boolean",
+            "description": "If True, enables session recording. Defaults to False.",
+            "default": false
+          },
+          "extensionIds": {
+            "type": "array",
+            "description": "Up to 3 ready extensions from POST /api/v4/extensions to install before the browser starts.",
+            "default": [],
+            "maxItems": 3,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "list_browsers",
+      "description": "List Browser Sessions. Get paginated list of browser sessions with optional status filtering.",
+      "method": "GET",
+      "path": "/browsers",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "metadata": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Only browsers tagged with every one of these terms. `key` matches any value; `key=value` matches exactly. Repeat the param to require more than one (AND)."
+          },
+          "pageSize": {
+            "type": "integer",
+            "default": 10,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageNumber": {
+            "type": "integer",
+            "default": 1,
+            "minimum": 1
+          },
+          "filterBy": {
+            "type": "string",
+            "description": "Enumeration of possible browser session states\n\nAttributes:\n    ACTIVE: Session is currently active and running (browser is running)\n    STOPPED: Session has been stopped and is no longer active (browser is stopped)",
+            "enum": [
+              "active",
+              "stopped"
+            ]
+          },
+          "agentSessionId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_browser",
+      "description": "Get one browser: status (active or stopped), cdpUrl, liveUrl, timing, proxy and browser cost, and after it stops recordingUrl when recording was on.",
+      "method": "GET",
+      "path": "/browsers/{session_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "stop_browser",
+      "description": "Stop a browser. action must be stop; this cannot be undone, and unused time is refunded.",
+      "method": "PATCH",
+      "path": "/browsers/{session_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "description": "The action to perform on the session",
+            "enum": [
+              "stop"
+            ]
+          }
+        },
+        "required": [
+          "session_id",
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "get_browser_proxy",
+      "description": "Get Browser Proxy.",
+      "method": "GET",
+      "path": "/browsers/{session_id}/proxy",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "update_browser_proxy",
+      "description": "Update Browser Proxy.",
+      "method": "PATCH",
+      "path": "/browsers/{session_id}/proxy",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "managed",
+              "direct",
+              "custom"
+            ]
+          },
+          "country": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "rotate": {
+            "type": "boolean"
+          },
+          "customProxy": {
+            "type": "object",
+            "description": "Request model for creating a custom proxy.",
+            "properties": {
+              "host": {
+                "type": "string",
+                "description": "Host of the proxy.",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "port": {
+                "type": "integer",
+                "description": "Port of the proxy.",
+                "minimum": 1,
+                "maximum": 65535
+              },
+              "username": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048,
+                "description": "Username for proxy authentication."
+              },
+              "password": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8192,
+                "description": "Password for proxy authentication."
+              },
+              "ignoreCertErrors": {
+                "type": "boolean",
+                "description": "Ignore TLS certificate errors. Enable this if your proxy uses a self-signed or untrusted certificate (e.g. Burp Suite, corporate proxies).",
+                "default": false
+              },
+              "protocol": {
+                "type": "string",
+                "enum": [
+                  "http",
+                  "https"
+                ],
+                "description": "Protocol of the connection to the proxy. Use https for a proxy that accepts only TLS. Defaults to https on port 443 and to http on other ports."
+              },
+              "caBundle": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 16384,
+                "description": "PEM certificates that the browser and the proxy connection trust in addition to the public roots, such as the CA of a TLS-intercepting proxy. Other sites keep full certificate checks."
+              },
+              "caBundleUrl": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048,
+                "description": "HTTPS URL of PEM certificates that Browser Use downloads and trusts in the same way as caBundle. Send either caBundle or caBundleUrl."
+              }
+            },
+            "required": [
+              "host",
+              "port"
+            ]
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "list_browser_downloads",
+      "description": "List Browser Session Downloads. List files the browser downloaded to S3 during the session.",
+      "method": "GET",
+      "path": "/browsers/{session_id}/downloads",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "includeUrls": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "upload_file_to_browser",
+      "description": "Put one file (at most 10 MiB; images, PDF, Office, text, CSV or Markdown) into a running browser so a page can upload it.",
+      "method": "POST",
+      "path": "/browsers/{session_id}/files",
+      "multipart_form": {
+        "file_fields": {
+          "file": "file"
+        }
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "file": {
+            "type": "string",
+            "description": "At most 10 MiB, with one of the content types of the JSON body. Pass a blobref:// handle, a file envelope, a data: URL or base64."
+          }
+        },
+        "required": [
+          "session_id",
+          "file"
+        ]
+      }
+    },
+    {
+      "name": "purge_browser",
+      "description": "Purge Browser Session. Erase a stopped standalone browser's details and downloads, and its recording unless retained by the project.",
+      "method": "POST",
+      "path": "/browsers/{session_id}/purge",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "list_profiles",
+      "description": "List Profiles. Get paginated list of profiles.",
+      "method": "GET",
+      "path": "/profiles",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "pageSize": {
+            "type": "integer",
+            "default": 10,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageNumber": {
+            "type": "integer",
+            "default": 1,
+            "minimum": 1
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      }
+    },
+    {
+      "name": "create_profile",
+      "description": "Create a browser profile that keeps cookies and logins between browsers and agent runs. Use its id as profileId.",
+      "method": "POST",
+      "path": "/profiles",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Optional name for the profile"
+          },
+          "userId": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Your internal user identifier for this profile. Use this to associate a profile with a user in your system."
+          }
+        }
+      }
+    },
+    {
+      "name": "get_profile",
+      "description": "Get Profile. Get profile details.",
+      "method": "GET",
+      "path": "/profiles/{profile_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "profile_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "profile_id"
+        ]
+      }
+    },
+    {
+      "name": "update_profile",
+      "description": "Update Profile. Update a browser profile's information.",
+      "method": "PATCH",
+      "path": "/profiles/{profile_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "profile_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Optional name for the profile"
+          },
+          "userId": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Your internal user identifier for this profile. Use this to associate a profile with a user in your system."
+          }
+        },
+        "required": [
+          "profile_id"
+        ]
+      }
+    },
+    {
+      "name": "delete_profile",
+      "description": "Delete Browser Profile. Permanently delete a browser profile and its configuration.",
+      "method": "DELETE",
+      "path": "/profiles/{profile_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "profile_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "profile_id"
+        ]
+      }
+    },
+    {
+      "name": "create_run",
+      "description": "Start a Browser Use agent run: the agent does task in a cloud browser and returns text (result) or JSON matching outputSchema (output). Returns at once with the run id; poll get_run_status until completed, failed or cancelled, then get_run. Pass sessionId to continue an earlier session. Costs browser time plus model tokens; maxCostUsd caps a new session (default $25).",
+      "method": "POST",
+      "path": "/runs",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "metadata": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Labels for this run. Up to 10 key-value pairs. Filterable on the runs list and in the dashboard history."
+          },
+          "task": {
+            "type": "string",
+            "description": "What the agent should do in this run.",
+            "minLength": 1
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Optional JSON Schema for the final output (API runs only)."
+          },
+          "model": {
+            "type": "string",
+            "description": "bu-ultrafast and bu-fast are ultrafast presets; they take no modelParams. gpt-6.2-astra and gpt-6.2-sol run in the US region only.",
+            "enum": [
+              "mimo-v2.6-pro",
+              "mimo-v2.6-flash",
+              "deepseek-v4.1-flash",
+              "glm-5.2",
+              "grok-4.5",
+              "grok-4.6",
+              "glm-5.3-flash",
+              "kimi-k3",
+              "minimax-m3",
+              "claude-opus-4.7",
+              "claude-opus-4.8",
+              "claude-opus-5",
+              "claude-opus-5-5",
+              "claude-fable-5",
+              "claude-sonnet-5",
+              "claude-sonnet-5-5",
+              "gpt-5.5",
+              "gpt-5.6",
+              "gpt-6-astra",
+              "gpt-6-sol",
+              "gpt-6.2-astra",
+              "gpt-6.2-sol",
+              "gpt-6.1-sol",
+              "gpt-6.1-terra",
+              "gpt-6-luna",
+              "gpt-5.6-sol",
+              "gpt-5.6-terra",
+              "gpt-5.6-luna",
+              "gemini-3.6-flash",
+              "gemini-3.5-flash",
+              "gemini-3.1-pro",
+              "gemini-3-flash",
+              "bu-ultrafast",
+              "bu-fast"
+            ],
+            "default": "gpt-6-luna"
+          },
+          "modelParams": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Optional provider-native request parameters for the selected model, written with the provider's own field names and values and forwarded unchanged (e.g. {\"reasoning\": {\"effort\": \"high\"}} for OpenAI, {\"thinking\": {\"type\": \"adaptive\"}} for Anthropic, {\"thinkingConfig\": {\"thinkingLevel\": \"high\"}} for Google). Supported paths and values are per-model; an unsupported path, value, or a model that accepts no parameters at all is rejected with 422. Omitting this field applies the model's default parameters (gpt-6-luna defaults to {\"reasoning\": {\"effort\": \"high\"}}); passing {} opts out of that default and leaves the provider's own defaults in place. On OpenAI models, {\"service_tier\": \"priority\"} (alias \"fast\") requests Fast processing at a higher token price; sent alone it keeps the model's default parameters. Beta: {\"context\": {\"keepScreenshots\": \"2\", \"trimAtTokens\": \"80000\", \"compactAtTokens\": \"125000\"}} controls what the agent keeps in context for the run: trimAtTokens clears old screenshots and tool output in one batch at that mark (keepScreenshots, which needs it, sets how many recent screenshots stay), and compactAtTokens compacts earlier. Values are strings from short per-model lists; like service_tier it keeps the model's default parameters."
+          },
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Continue this session; omit to start a new session."
+          },
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Files workspace to use. Omitted on a new session creates one; omitted on a follow-up reuses the session's workspace."
+          },
+          "browserSettings": {
+            "type": "object",
+            "description": "Browser settings. Omitted or null on a follow-up keeps the session's browser.",
+            "properties": {
+              "solveCaptchas": {
+                "type": "boolean",
+                "description": "Solve CAPTCHAs on new browsers except ultrafast; some projects cannot use this field yet and return 422.",
+                "default": true
+              },
+              "profileId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "ID of a browser profile to load into the session. Profiles persist cookies, local storage, and other browser state across sessions."
+              },
+              "networkPolicyId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "ID of a network policy that allows or blocks domains for this browser. Policy changes reach the browser within seconds. When the field is absent, the run keeps the policy of the session."
+              },
+              "proxyCountryCode": {
+                "type": "string",
+                "enum": [
+                  "ad",
+                  "ae",
+                  "af",
+                  "ag",
+                  "ai",
+                  "al",
+                  "am",
+                  "an",
+                  "ao",
+                  "aq",
+                  "ar",
+                  "as",
+                  "at",
+                  "au",
+                  "aw",
+                  "az",
+                  "ba",
+                  "bb",
+                  "bd",
+                  "be",
+                  "bf",
+                  "bg",
+                  "bh",
+                  "bi",
+                  "bj",
+                  "bl",
+                  "bm",
+                  "bn",
+                  "bo",
+                  "bq",
+                  "br",
+                  "bs",
+                  "bt",
+                  "bv",
+                  "bw",
+                  "by",
+                  "bz",
+                  "ca",
+                  "cc",
+                  "cd",
+                  "cf",
+                  "cg",
+                  "ch",
+                  "ci",
+                  "ck",
+                  "cl",
+                  "cm",
+                  "co",
+                  "cr",
+                  "cs",
+                  "cu",
+                  "cv",
+                  "cw",
+                  "cx",
+                  "cy",
+                  "cz",
+                  "de",
+                  "dj",
+                  "dk",
+                  "dm",
+                  "do",
+                  "dz",
+                  "ec",
+                  "ee",
+                  "eg",
+                  "eh",
+                  "er",
+                  "es",
+                  "et",
+                  "fi",
+                  "fj",
+                  "fk",
+                  "fm",
+                  "fo",
+                  "fr",
+                  "ga",
+                  "gd",
+                  "ge",
+                  "gf",
+                  "gg",
+                  "gh",
+                  "gi",
+                  "gl",
+                  "gm",
+                  "gn",
+                  "gp",
+                  "gq",
+                  "gr",
+                  "gs",
+                  "gt",
+                  "gu",
+                  "gw",
+                  "gy",
+                  "hk",
+                  "hm",
+                  "hn",
+                  "hr",
+                  "ht",
+                  "hu",
+                  "id",
+                  "ie",
+                  "il",
+                  "im",
+                  "in",
+                  "iq",
+                  "ir",
+                  "is",
+                  "it",
+                  "je",
+                  "jm",
+                  "jo",
+                  "jp",
+                  "ke",
+                  "kg",
+                  "kh",
+                  "ki",
+                  "km",
+                  "kn",
+                  "kp",
+                  "kr",
+                  "kw",
+                  "ky",
+                  "kz",
+                  "la",
+                  "lb",
+                  "lc",
+                  "li",
+                  "lk",
+                  "lr",
+                  "ls",
+                  "lt",
+                  "lu",
+                  "lv",
+                  "ly",
+                  "ma",
+                  "mc",
+                  "md",
+                  "me",
+                  "mf",
+                  "mg",
+                  "mh",
+                  "mk",
+                  "ml",
+                  "mm",
+                  "mn",
+                  "mo",
+                  "mp",
+                  "mq",
+                  "mr",
+                  "ms",
+                  "mt",
+                  "mu",
+                  "mv",
+                  "mw",
+                  "mx",
+                  "my",
+                  "mz",
+                  "na",
+                  "nc",
+                  "ne",
+                  "nf",
+                  "ng",
+                  "ni",
+                  "nl",
+                  "no",
+                  "np",
+                  "nr",
+                  "nu",
+                  "nz",
+                  "om",
+                  "pa",
+                  "pe",
+                  "pf",
+                  "pg",
+                  "ph",
+                  "pk",
+                  "pl",
+                  "pm",
+                  "pn",
+                  "pr",
+                  "ps",
+                  "pt",
+                  "pw",
+                  "py",
+                  "qa",
+                  "re",
+                  "ro",
+                  "rs",
+                  "ru",
+                  "rw",
+                  "sa",
+                  "sb",
+                  "sc",
+                  "sd",
+                  "se",
+                  "sg",
+                  "sh",
+                  "si",
+                  "sj",
+                  "sk",
+                  "sl",
+                  "sm",
+                  "sn",
+                  "so",
+                  "sr",
+                  "ss",
+                  "st",
+                  "sv",
+                  "sx",
+                  "sy",
+                  "sz",
+                  "tc",
+                  "td",
+                  "tf",
+                  "tg",
+                  "th",
+                  "tj",
+                  "tk",
+                  "tl",
+                  "tm",
+                  "tn",
+                  "to",
+                  "tr",
+                  "tt",
+                  "tv",
+                  "tw",
+                  "tz",
+                  "ua",
+                  "ug",
+                  "uk",
+                  "us",
+                  "uy",
+                  "uz",
+                  "va",
+                  "vc",
+                  "ve",
+                  "vg",
+                  "vi",
+                  "vn",
+                  "vu",
+                  "wf",
+                  "ws",
+                  "xk",
+                  "ye",
+                  "yt",
+                  "za",
+                  "zm",
+                  "zw"
+                ],
+                "description": "ISO country code to proxy the browser through. Defaults to US, or to no proxy for new bu-ultrafast and bu-fast sessions. Pass null to run without a proxy.",
+                "default": "us"
+              },
+              "customProxy": {
+                "type": "object",
+                "description": "Custom proxy for the browser. Overrides proxyCountryCode. Custom proxies are an enterprise feature: contact sales@browser-use.com to enable them. Never stored or inherited by follow-up runs; pass it on each run that should use it.",
+                "properties": {
+                  "host": {
+                    "type": "string",
+                    "description": "Host of the proxy.",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "port": {
+                    "type": "integer",
+                    "description": "Port of the proxy.",
+                    "minimum": 1,
+                    "maximum": 65535
+                  },
+                  "username": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "description": "Username for proxy authentication."
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192,
+                    "description": "Password for proxy authentication."
+                  },
+                  "ignoreCertErrors": {
+                    "type": "boolean",
+                    "description": "Ignore TLS certificate errors. Enable this if your proxy uses a self-signed or untrusted certificate (e.g. Burp Suite, corporate proxies).",
+                    "default": false
+                  },
+                  "protocol": {
+                    "type": "string",
+                    "enum": [
+                      "http",
+                      "https"
+                    ],
+                    "description": "Protocol of the connection to the proxy. Use https for a proxy that accepts only TLS. Defaults to https on port 443 and to http on other ports."
+                  },
+                  "caBundle": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16384,
+                    "description": "PEM certificates that the browser and the proxy connection trust in addition to the public roots, such as the CA of a TLS-intercepting proxy. Other sites keep full certificate checks."
+                  },
+                  "caBundleUrl": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "description": "HTTPS URL of PEM certificates that Browser Use downloads and trusts in the same way as caBundle. Send either caBundle or caBundleUrl."
+                  }
+                },
+                "required": [
+                  "host",
+                  "port"
+                ]
+              },
+              "screenWidth": {
+                "type": "integer",
+                "minimum": 320,
+                "maximum": 6144,
+                "description": "Custom screen width in pixels for the browser."
+              },
+              "screenHeight": {
+                "type": "integer",
+                "minimum": 320,
+                "maximum": 3456,
+                "description": "Custom screen height in pixels for the browser."
+              },
+              "allowResizing": {
+                "type": "boolean",
+                "description": "Let you or the agent resize the browser window over CDP. Resizing makes the browser easier to detect. API runs default to off. Follow-up runs inherit the value of the previous browser. The value applies only when the run starts a new browser."
+              },
+              "record": {
+                "type": "boolean",
+                "description": "Record the browser session to an mp4, retrievable via GET /browsers/{id} once the browser stops. API runs default to off; pass true to enable. Like other browser settings, this only applies when a new browser is provisioned: a follow-up that reuses the session's live browser keeps that browser's recording state. Ignored (always off) for Zero Data Retention projects."
+              },
+              "extensionIds": {
+                "type": "array",
+                "description": "Up to 3 ready extensions from POST /api/v4/extensions to install in every browser of the session. Follow-up runs inherit the session's extensions; passing a different set returns 400. After you delete an extension, omit extensionIds or pass the reduced set; later browsers skip deleted extensions. The agent is not told about installed extensions, so name any extension pages in the task.",
+                "maxItems": 3,
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "keepAlive": {
+            "type": "integer",
+            "minimum": 120,
+            "maximum": 14400,
+            "description": "Seconds the session's browser stays open after its last run, so a follow-up run reuses the same page, never past the browser's 4 h lifetime. Default 120. Follow-up runs inherit the session's value; send a new value to change it or null to restore the default. Kept time is billed as browser time. Ignored (always 120) for free-tier and Zero Data Retention projects."
+          },
+          "agentmail": {
+            "type": "boolean",
+            "description": "If true, provisions a persistent temporary email inbox (via AgentMail) for the run workspace. The agent receives the email address in its context and can send, receive, read, and reply to email. Set false to disable AgentMail for this run.",
+            "default": false
+          },
+          "stripeLinkConnectionId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stripe Link connection (from GET /stripe-link) this run may pay with. A follow-up POST /runs must send it again; queued messages (POST /sessions/{session_id}/queue) keep the previous run's connection."
+          },
+          "attachedFileIds": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Upload ids from POST /workspaces/{workspace_id}/files/upload to show the agent in this run only. Ids that cannot be confirmed are reported, not fatal."
+          },
+          "loginVault": {
+            "type": "object",
+            "description": "Saved logins this run may type on their allowed domains.",
+            "properties": {
+              "endUserId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "itemIds": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 20,
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "required": [
+              "endUserId",
+              "itemIds"
+            ],
+            "additionalProperties": false
+          },
+          "secretBindings": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "description": "One credential this run may have typed into a browser field. The value never reaches the agent. It is encrypted at rest, kept out of the worker payload, and typed straight into the focused field by the server when the agent asks for the alias by name — and only while the page it is typing into is on one of `allowedDomains`.",
+              "properties": {
+                "alias": {
+                  "type": "string",
+                  "description": "Name the agent refers to this secret by, e.g. \"github_password\"."
+                },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string",
+                      "description": "The secret itself. Limited to 4096 bytes once encoded for encryption; non-ASCII characters cost more than one byte each.",
+                      "minLength": 1
+                    },
+                    "integrationId": {
+                      "type": "string",
+                      "description": "1Password integration to resolve through. Must belong to this project. Optional when the project has exactly one active 1Password integration.",
+                      "format": "uuid"
+                    },
+                    "vaultId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "itemId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "fieldId": {
+                      "type": "string",
+                      "description": "Field id from the item-fields endpoint, e.g. \"password\".",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "description": "One of: A value the caller supplies directly with the run. | One field of a 1Password item, resolved only when the agent asks for it. Nothing here is a secret: the quadruple NAMES a credential without carrying it. Creating the binding makes no call to 1Password — a provider outage must not stop a run from being dispatched, and no vault is ever enumerated."
+                },
+                "allowedDomains": {
+                  "type": "array",
+                  "description": "Hosts the secret may be typed into, e.g. [\"github.com\"]. A host covers its subdomains. Bare hostnames only — no scheme, port, path, or wildcard.",
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "alias",
+                "source",
+                "allowedDomains"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Credentials this run may use without ever seeing them. The agent can ask the server to type a binding by alias on one of its allowed domains; it cannot read the value. Bindings are not persisted past the run.\n\nExplicit secretBindings and fields from opVaultId share a limit of 20 bindings per run. Each credential field counts as one binding. A username, password, and one-time password from one item count as three bindings. The API rejects requests above this limit with HTTP 422."
+          },
+          "opVaultId": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "A 1Password vault id whose items become typed secrets for this run. The project's connected 1Password integration is resolved server-side; no per-item ids are needed.\n\nExplicit secretBindings and fields from opVaultId share a limit of 20 bindings per run. Each credential field counts as one binding. A username, password, and one-time password from one item count as three bindings. The API rejects requests above this limit with HTTP 422."
+          },
+          "opVaultAllowedDomains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Hosts every credential from opVaultId may be typed into, e.g. [\"amazon.com\"]. Omit to derive each item's hosts from its own 1Password website entries; items with no website are then skipped and reported in skippedVaultItems. A host covers its subdomains, so 1Password's ExactDomain autofill setting is not honored either way."
+          },
+          "judge": {
+            "type": "object",
+            "description": "LLM judge of the finished run; send {} for defaults. Omitted or null runs no judge.",
+            "properties": {
+              "context": {
+                "type": "string",
+                "maxLength": 10000
+              },
+              "model": {
+                "type": "string",
+                "enum": [
+                  "gpt-5.5",
+                  "gpt-5.6",
+                  "gpt-6-astra",
+                  "gpt-6-sol",
+                  "gpt-6.2-astra",
+                  "gpt-6.2-sol",
+                  "gpt-6.1-sol",
+                  "gpt-6.1-terra",
+                  "gpt-6-luna",
+                  "gpt-5.6-sol",
+                  "gpt-5.6-terra",
+                  "gpt-5.6-luna",
+                  "gemini-3.6-flash",
+                  "gemini-3.5-flash",
+                  "gemini-3.1-pro",
+                  "gemini-3-flash"
+                ],
+                "description": "The judge model, an OpenAI or Google model from this list. Model choice is being rolled out: until enabled for a project, non-null model or modelParams return 422 and judge: {} uses gemini-3-flash. Once enabled, the default is gpt-6.1-terra with reasoning effort high. When the project cannot use gpt-6.1-terra (for example US-only routing), judge: {} uses gemini-3-flash. Null means omitted."
+              },
+              "modelParams": {
+                "type": "object",
+                "additionalProperties": true,
+                "description": "Optional provider-native request parameters for the judge model. Model choice is being rolled out: until enabled for a project, non-null model or modelParams return 422. Once enabled, omitted or null applies reasoning effort high where supported, otherwise the model's default parameters; {} leaves provider defaults in place. Unsupported paths or values are rejected with 422. context and service_tier are not supported."
+              }
+            },
+            "additionalProperties": false
+          },
+          "maxCostUsd": {
+            "type": "number",
+            "description": "This budget limits model and search charges in USD. New API sessions default to $25. Use $25 as a starting budget unless the user specifies another amount. Follow-ups keep the current budget when you omit this field. An explicit value replaces the current budget. Account credits do not lower this budget."
+          }
+        },
+        "required": [
+          "task"
+        ]
+      }
+    },
+    {
+      "name": "list_runs",
+      "description": "List Runs.",
+      "method": "GET",
+      "path": "/runs",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 50
+          },
+          "cursor": {
+            "type": "string",
+            "description": "Keyset cursor from a prior response."
+          },
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "metadata": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Only runs tagged with every one of these terms. `key` matches any value; `key=value` matches exactly. Repeat the param to require more than one (AND)."
+          }
+        }
+      }
+    },
+    {
+      "name": "get_run",
+      "description": "Get Run.",
+      "method": "GET",
+      "path": "/runs/{run_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "run_id"
+        ]
+      }
+    },
+    {
+      "name": "get_run_status",
+      "description": "Cheap status check for a run: queued, dispatching, running, completed, failed or cancelled. Not rate limited, so use it for polling.",
+      "method": "GET",
+      "path": "/runs/{run_id}/status",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "run_id"
+        ]
+      }
+    },
+    {
+      "name": "cancel_run",
+      "description": "Cancel Run. Cancel an in-flight run.",
+      "method": "POST",
+      "path": "/runs/{run_id}/cancel",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "run_id"
+        ]
+      }
+    },
+    {
+      "name": "get_run_events",
+      "description": "Read a run's step-by-step events, paged with after (an event id). The browser.ready event carries the live view URL in data.live_view_url.",
+      "method": "GET",
+      "path": "/runs/{run_id}/events",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 200
+          },
+          "after": {
+            "type": "integer",
+            "default": 0
+          },
+          "include_output": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "run_id"
+        ]
+      }
+    },
+    {
+      "name": "list_run_attachments",
+      "description": "List Run Attachments. The upload files attached to a run, for rendering attachment chips.",
+      "method": "GET",
+      "path": "/runs/{run_id}/attachments",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "run_id"
+        ]
+      }
+    },
+    {
+      "name": "list_sessions",
+      "description": "List agent sessions (conversations made of one or more runs; a session is created by create_run).",
+      "method": "GET",
+      "path": "/sessions",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "description": "Max sessions per page (max 100).",
+            "default": 20,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "cursor": {
+            "type": "string",
+            "description": "Keyset cursor from a prior response."
+          }
+        }
+      }
+    },
+    {
+      "name": "get_session",
+      "description": "Get Session. Session detail — the same slim shape as one GET /sessions row (its latest run).",
+      "method": "GET",
+      "path": "/sessions/{session_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "update_session",
+      "description": "Update Session. Rename a session.",
+      "method": "PATCH",
+      "path": "/sessions/{session_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "delete_session",
+      "description": "Delete Session. Delete a session: it disappears from the session lists and can no longer be opened or continued.",
+      "method": "DELETE",
+      "path": "/sessions/{session_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "purge_session",
+      "description": "Purge Session. Purge V4 session data; return 202 while active work or uploads defer deletion.",
+      "method": "POST",
+      "path": "/sessions/{session_id}/purge",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "get_session_cost",
+      "description": "Get Session Cost. Everything this session has cost so far, split by source.",
+      "method": "GET",
+      "path": "/sessions/{session_id}/cost",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "get_session_cost_cap",
+      "description": "Get Session Cost Cap. Read committed budget spending from the primary database.",
+      "method": "GET",
+      "path": "/sessions/{session_id}/cost-cap",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "update_session_cost_cap",
+      "description": "Update Session Cost Cap. Replace the session budget without resetting spending or starting a run.",
+      "method": "PATCH",
+      "path": "/sessions/{session_id}/cost-cap",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "maxCostUsd": {
+            "type": "number",
+            "description": "This value replaces the session budget in USD. Spending so far counts against this budget. Use the user's chosen budget, or $25 as a starting budget. Preserve a higher existing budget unless the user requests a decrease."
+          }
+        },
+        "required": [
+          "session_id",
+          "maxCostUsd"
+        ]
+      }
+    },
+    {
+      "name": "send_session_message",
+      "description": "Queue Session Message. Send a message to a session.",
+      "method": "POST",
+      "path": "/sessions/{session_id}/queue",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "interrupt": {
+            "type": "boolean",
+            "default": false
+          },
+          "attachedFileIds": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "confirmInputId": {
+            "type": "integer",
+            "description": "Explicitly authorize a new execution of this pending instruction. It may have run previously and the new execution may incur charges. Cannot be combined with text, interrupt, or attachedFileIds.",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "list_session_queue",
+      "description": "List Session Queue. List open messages, recently delivered queued messages, and steering cutoffs.",
+      "method": "GET",
+      "path": "/sessions/{session_id}/queue",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "get_session_message",
+      "description": "Get Session Queue Message. Read one queued message including terminal handoff states.",
+      "method": "GET",
+      "path": "/sessions/{session_id}/queue/{message_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "message_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session_id",
+          "message_id"
+        ]
+      }
+    },
+    {
+      "name": "cancel_session_message",
+      "description": "Cancel Queued Message. Remove a still-pending queued message; 409 once the drain has claimed it.",
+      "method": "DELETE",
+      "path": "/sessions/{session_id}/queue/{message_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "message_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session_id",
+          "message_id"
+        ]
+      }
+    },
+    {
+      "name": "get_session_share",
+      "description": "Get Session Share. The session's share link (active or not); null if never shared.",
+      "method": "GET",
+      "path": "/sessions/{session_id}/share",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "create_session_share",
+      "description": "Create Session Share. Enable sharing: reactivates the session's existing share (stable token, so a link that was toggled off keeps working when re-enabled) or creates one on first use.",
+      "method": "POST",
+      "path": "/sessions/{session_id}/share",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ttlSeconds": {
+            "type": "integer",
+            "description": "Life of the link in seconds. With no value, only a share with an owner credential ends, after 7 days.",
+            "minimum": 60,
+            "maximum": 2592000
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "update_session_share",
+      "description": "Update Session Share. Toggle the session's share link on/off.",
+      "method": "PUT",
+      "path": "/sessions/{session_id}/share",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session_id",
+          "isActive"
+        ]
+      }
+    },
+    {
+      "name": "list_workspaces",
+      "description": "List Workspaces. List the workspaces of the project.",
+      "method": "GET",
+      "path": "/workspaces",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "pageSize": {
+            "type": "integer",
+            "default": 10,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageNumber": {
+            "type": "integer",
+            "default": 1,
+            "minimum": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "create_workspace",
+      "description": "Create Workspace. Mint an empty workspace.",
+      "method": "POST",
+      "path": "/workspaces",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          }
+        }
+      }
+    },
+    {
+      "name": "get_workspace",
+      "description": "Get Workspace.",
+      "method": "GET",
+      "path": "/workspaces/{workspace_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "workspace_id"
+        ]
+      }
+    },
+    {
+      "name": "update_workspace",
+      "description": "Update Workspace. Rename a workspace.",
+      "method": "PATCH",
+      "path": "/workspaces/{workspace_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "workspace_id"
+        ]
+      }
+    },
+    {
+      "name": "delete_workspace",
+      "description": "Delete Workspace. Archive a workspace.",
+      "method": "DELETE",
+      "path": "/workspaces/{workspace_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "workspace_id"
+        ]
+      }
+    },
+    {
+      "name": "get_workspace_size",
+      "description": "Get Workspace Size. Return current storage usage and the plan-specific workspace quota.",
+      "method": "GET",
+      "path": "/workspaces/{workspace_id}/size",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "workspace_id"
+        ]
+      }
+    },
+    {
+      "name": "create_workspace_upload_urls",
+      "description": "Upload Workspace Files. Presigned PUT URLs for input files, placed under ``uploads/`` in the workspace.",
+      "method": "POST",
+      "path": "/workspaces/{workspace_id}/files/upload",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "files": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Filename, e.g. \"data.csv\"",
+                  "minLength": 1,
+                  "maxLength": 255
+                },
+                "contentType": {
+                  "type": "string",
+                  "description": "MIME type, e.g. \"text/csv\"",
+                  "default": "application/octet-stream",
+                  "maxLength": 255
+                },
+                "size": {
+                  "type": "integer",
+                  "description": "Exact file size in bytes; the presigned URL is pinned to it.",
+                  "minimum": 1,
+                  "maximum": 52428800
+                }
+              },
+              "required": [
+                "name",
+                "size"
+              ]
+            }
+          },
+          "allowOverrides": {
+            "type": "boolean",
+            "description": "When false, return 409 before reserving storage if any uploaded filename would replace an existing workspace file.",
+            "default": true
+          }
+        },
+        "required": [
+          "workspace_id",
+          "files"
+        ]
+      }
+    },
+    {
+      "name": "list_workspace_files",
+      "description": "List Workspace Files. List files the agent has produced for this workspace, paginated.",
+      "method": "GET",
+      "path": "/workspaces/{workspace_id}/files",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "prefix": {
+            "type": "string",
+            "default": ""
+          },
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "includeUrls": {
+            "type": "boolean",
+            "default": false
+          },
+          "contentDisposition": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id"
+        ]
+      }
+    },
+    {
+      "name": "delete_workspace_file",
+      "description": "Delete Workspace File. Delete one exact path from a workspace and remove matching upload metadata.",
+      "method": "DELETE",
+      "path": "/workspaces/{workspace_id}/files",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "path": {
+            "type": "string",
+            "description": "Relative file path to delete",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "workspace_id",
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "upload_extension",
+      "description": "Upload Extension. Upload a Manifest V3 extension as a ZIP file with manifest.json at its root.",
+      "method": "POST",
+      "path": "/extensions",
+      "multipart_form": {
+        "file_fields": {
+          "file": "file"
+        }
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "Pass a blobref:// handle, a file envelope, a data: URL or base64."
+          }
+        },
+        "required": [
+          "file"
+        ]
+      }
+    },
+    {
+      "name": "list_extensions",
+      "description": "List Extensions. List the extensions uploaded to this project.",
+      "method": "GET",
+      "path": "/extensions",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "pageSize": {
+            "type": "integer",
+            "default": 10,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageNumber": {
+            "type": "integer",
+            "default": 1,
+            "minimum": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "get_extension",
+      "description": "Get Extension. Get an uploaded extension by its ID.",
+      "method": "GET",
+      "path": "/extensions/{extension_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "extension_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "extension_id"
+        ]
+      }
+    },
+    {
+      "name": "delete_extension",
+      "description": "Delete Extension. Permanently delete an extension without affecting running browsers.",
+      "method": "DELETE",
+      "path": "/extensions/{extension_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "extension_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "extension_id"
+        ]
+      }
+    },
+    {
+      "name": "list_network_policies",
+      "description": "List Network Policies. Get a paginated list of the project's network policies, newest first.",
+      "method": "GET",
+      "path": "/network-policies",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "pageSize": {
+            "type": "integer",
+            "default": 10,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageNumber": {
+            "type": "integer",
+            "default": 1,
+            "minimum": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "create_network_policy",
+      "description": "Create Network Policy. Create a network policy that allows or blocks domains for the browsers that reference it with networkPolicyId.",
+      "method": "POST",
+      "path": "/network-policies",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "defaultAction": {
+            "type": "string",
+            "description": "Action for a domain that no list entry matches.",
+            "enum": [
+              "allow",
+              "block"
+            ],
+            "default": "allow"
+          },
+          "allow": {
+            "type": "object",
+            "description": "Domains to allow.",
+            "properties": {
+              "domains": {
+                "type": "array",
+                "description": "Domains such as example.com; each entry also matches its subdomains.",
+                "maxItems": 10000,
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "block": {
+            "type": "object",
+            "description": "Domains to block.",
+            "properties": {
+              "domains": {
+                "type": "array",
+                "description": "Domains such as example.com; each entry also matches its subdomains.",
+                "maxItems": 10000,
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "get_network_policy",
+      "description": "Get Network Policy. Get a network policy.",
+      "method": "GET",
+      "path": "/network-policies/{policy_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "policy_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "policy_id"
+        ]
+      }
+    },
+    {
+      "name": "update_network_policy",
+      "description": "Update Network Policy. Replace each field that the request contains; a domain list replaces the whole list.",
+      "method": "PATCH",
+      "path": "/network-policies/{policy_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "policy_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "defaultAction": {
+            "type": "string",
+            "description": "Action for a domain that no list entry matches.",
+            "enum": [
+              "allow",
+              "block"
+            ]
+          },
+          "allow": {
+            "type": "object",
+            "description": "Replaces the allowed domains.",
+            "properties": {
+              "domains": {
+                "type": "array",
+                "description": "Domains such as example.com; each entry also matches its subdomains.",
+                "maxItems": 10000,
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "block": {
+            "type": "object",
+            "description": "Replaces the blocked domains.",
+            "properties": {
+              "domains": {
+                "type": "array",
+                "description": "Domains such as example.com; each entry also matches its subdomains.",
+                "maxItems": 10000,
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "policy_id"
+        ]
+      }
+    },
+    {
+      "name": "delete_network_policy",
+      "description": "Delete Network Policy. Delete a network policy.",
+      "method": "DELETE",
+      "path": "/network-policies/{policy_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "policy_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "policy_id"
+        ]
+      }
+    },
+    {
+      "name": "list_end_users",
+      "description": "List End Users.",
+      "method": "GET",
+      "path": "/end-users",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "pageNumber": {
+            "type": "integer",
+            "default": 1,
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "default": 10,
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      }
+    },
+    {
+      "name": "create_end_user",
+      "description": "Create End User.",
+      "method": "POST",
+      "path": "/end-users",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "externalId"
+        ]
+      }
+    },
+    {
+      "name": "delete_end_user",
+      "description": "Delete End User.",
+      "method": "DELETE",
+      "path": "/end-users/{id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "list_login_vault_items",
+      "description": "List Saved Logins.",
+      "method": "GET",
+      "path": "/end-users/{id}/items",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "pageNumber": {
+            "type": "integer",
+            "default": 1,
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "default": 10,
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "create_login_vault_item",
+      "description": "Create Saved Login.",
+      "method": "POST",
+      "path": "/end-users/{id}/items",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "allowedDomains": {
+            "type": "array",
+            "description": "Bare hostnames. Lowercased and deduplicated on write.",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253
+            }
+          },
+          "askEachTime": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "password": {
+            "type": "string",
+            "description": "Login password. Up to 4096 UTF-8 bytes. Send null to clear.",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "totpSecret": {
+            "type": "string",
+            "description": "Base32 TOTP secret. Send null to clear.",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "username": {
+            "type": "string",
+            "description": "Login username. Up to 4096 UTF-8 bytes.",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "allowedDomains",
+          "username"
+        ]
+      }
+    },
+    {
+      "name": "update_login_vault_item",
+      "description": "Update Saved Login.",
+      "method": "PATCH",
+      "path": "/end-users/{id}/items/{itemId}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "allowedDomains": {
+            "type": "array",
+            "description": "Bare hostnames. Lowercased and deduplicated on write.",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253
+            }
+          },
+          "askEachTime": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "password": {
+            "type": "string",
+            "description": "Login password. Up to 4096 UTF-8 bytes. Send null to clear.",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "totpSecret": {
+            "type": "string",
+            "description": "Base32 TOTP secret. Send null to clear.",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "username": {
+            "type": "string",
+            "description": "Login username. Up to 4096 UTF-8 bytes.",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "required": [
+          "id",
+          "itemId"
+        ]
+      }
+    },
+    {
+      "name": "delete_login_vault_item",
+      "description": "Delete Saved Login.",
+      "method": "DELETE",
+      "path": "/end-users/{id}/items/{itemId}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id",
+          "itemId"
+        ]
+      }
+    },
+    {
+      "name": "get_account",
+      "description": "Get the account behind the API key: credit balance (total, monthly and additional, in USD), concurrent browser limit and active count, plan and whether it is the free tier. Uses the v2 billing route, which Browser Use's docs still point to (v4 has none).",
+      "method": "GET",
+      "base_url": "https://{{credential.api_host}}/api/v2",
+      "path": "/billing/account",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  ]
+}

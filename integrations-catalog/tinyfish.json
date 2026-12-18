@@ -1,0 +1,2449 @@
+{
+  "slug": "tinyfish",
+  "name": "TinyFish",
+  "description": "TinyFish web infrastructure for AI agents: TinyBrowser managed Chromium sessions over CDP, TinyAgent goal-based web agents with structured output, TinyFetch page content extraction, TinySearch web, news and paper search, TinyResearch cited reports, monitors, datasets, saved login profiles and password-manager vaults. Prepaid wallet, usage-based billing.",
+  "logo": "https://www.google.com/s2/favicons?domain=tinyfish.ai&sz=128",
+  "categories": [
+    "browser-automation",
+    "headless-browser",
+    "ai-agents",
+    "scraping",
+    "search",
+    "cdp"
+  ],
+  "base_url": "https://agent.tinyfish.ai",
+  "auth": {
+    "types": [
+      "api_key"
+    ],
+    "headers": {
+      "X-API-Key": "{{api_key}}"
+    },
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "description": "Create one at https://agent.tinyfish.ai/api-keys (shown once)."
+      }
+    ]
+  },
+  "health_check": {
+    "tool": "get_wallet"
+  },
+  "tools": [
+    {
+      "name": "create_browser_session",
+      "description": "Start a TinyBrowser session: managed Chromium you drive over CDP. Returns session_id, cdp_url (wss, for Playwright connectOverCDP or Puppeteer) and base_url (GET {base_url}/pages lists open pages with a devtoolsFrontendUrl). Starting takes 10 to 30 seconds. Defaults to a US residential proxy with a fixed exit IP; timeout_seconds is an inactivity timeout (plan maximum when omitted). Billed per minute. A 404 means TinyBrowser is not enabled on the account.",
+      "method": "POST",
+      "base_url": "https://api.browser.tinyfish.ai",
+      "path": "/",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Target URL the browser session will navigate to on startup. Bare domains (e.g. tinyfish.ai) are automatically prefixed with https://. If omitted, the browser starts at about:blank."
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "description": "Inactivity timeout in seconds (5–86400). If omitted, null, or greater than your plan maximum, the plan maximum is used.",
+            "minimum": 5,
+            "maximum": 86400
+          },
+          "proxy_config": {
+            "type": "object",
+            "description": "Proxy for the session. Omit to use the TinyFish proxy in the US.",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "description": "Route the session through a proxy. false means direct egress.",
+                "default": true
+              },
+              "type": {
+                "type": "string",
+                "description": "\"tinyfish\" uses the TinyFish residential proxy, pinned to one exit IP per session. \"custom\" routes through your own proxy — requires url.",
+                "enum": [
+                  "tinyfish",
+                  "custom"
+                ],
+                "default": "tinyfish"
+              },
+              "country_code": {
+                "type": "string",
+                "description": "Exit country for the TinyFish proxy (ISO 3166-1 alpha-2). Defaults to US."
+              },
+              "url": {
+                "type": "string",
+                "description": "Your HTTP or HTTPS proxy server URL. Required when type is \"custom\".",
+                "format": "uri"
+              },
+              "username": {
+                "type": "string",
+                "description": "Username for the custom proxy."
+              },
+              "password": {
+                "type": "string",
+                "description": "Password for the custom proxy."
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "timeout_ms": 90000
+    },
+    {
+      "name": "end_browser_session",
+      "description": "End a TinyBrowser session. Safe to repeat; on 409, 5xx or a timeout the end is not confirmed, so retry.",
+      "method": "DELETE",
+      "base_url": "https://api.browser.tinyfish.ai",
+      "path": "/{sessionId}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "description": "Session ID to terminate.",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "sessionId"
+        ]
+      }
+    },
+    {
+      "name": "list_browser_sessions",
+      "description": "List browser sessions. Browser sessions in a window of up to 31 days, newest first.",
+      "method": "GET",
+      "base_url": "https://api.browser.tinyfish.ai",
+      "path": "/runs",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "start_after": {
+            "type": "string",
+            "description": "Inclusive lower bound on when the run happened",
+            "format": "date-time"
+          },
+          "end_before": {
+            "type": "string",
+            "description": "Upper bound, at most 31 days after start_after",
+            "format": "date-time"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 20,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "cursor": {
+            "type": "string",
+            "description": "next_cursor from the previous page"
+          }
+        },
+        "required": [
+          "start_after",
+          "end_before"
+        ]
+      }
+    },
+    {
+      "name": "list_browser_usage",
+      "description": "List browser session usage. List Tetra browser session usage for the authenticated user.",
+      "method": "GET",
+      "base_url": "https://api.browser.tinyfish.ai",
+      "path": "/usage",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string"
+          },
+          "start_after": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_before": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "ended"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "default": 100,
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "page": {
+            "type": "integer",
+            "default": 1,
+            "minimum": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "fetch_pages",
+      "description": "Fetch 1 to 10 URLs in parallel with a real browser and get clean page content (Markdown by default, or HTML or a JSON document tree), plus optional links, image links and page metadata. Per-URL failures come back in errors without failing the call.",
+      "method": "POST",
+      "base_url": "https://api.fetch.tinyfish.ai",
+      "path": "/",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "urls": {
+            "type": "array",
+            "description": "Array of URLs to fetch (1-10). All URLs are fetched in parallel. Each URL is processed independently — if one fails, others still return successfully. Errors are reported per-URL in the errors array.",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "format": "uri"
+            }
+          },
+          "purpose": {
+            "type": "string",
+            "description": "Why these URLs are being fetched — the underlying goal or task the content will be used for. Used to better tailor fetching and extraction to your intent.",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "format": {
+            "type": "string",
+            "description": "Output format for extracted content. \"markdown\" (default) is ideal for LLM consumption. \"html\" returns cleaned semantic HTML. \"json\" returns a structured document tree.",
+            "enum": [
+              "markdown",
+              "html",
+              "json"
+            ],
+            "default": "markdown"
+          },
+          "links": {
+            "type": "boolean",
+            "description": "Extract all outbound links (<a href>) from each page. Useful for discovering related pages or navigating to specific content. Links are returned as absolute URLs in the links array of each result.",
+            "default": false
+          },
+          "image_links": {
+            "type": "boolean",
+            "description": "Extract all image URLs (<img src>) from each page. Useful for finding visual content or media assets. Image links are returned as absolute URLs in the image_links array of each result.",
+            "default": false
+          },
+          "iframe_links": {
+            "type": "boolean",
+            "description": "Extract the src URLs of <iframe> elements on each page. Useful when a page embeds its main content in a frame (job boards, booking widgets, document viewers): fetch the returned URL to read the embedded content. Iframe links are returned as absolute, deduplicated URLs in the iframe_links array of each result. Script-injected iframes are only present when the page was rendered in a browser.",
+            "default": false
+          },
+          "page_metadata": {
+            "type": "boolean",
+            "description": "Return page-head metadata for each page in the page_metadata object of each result: canonical URL, favicon, robots directive, generator, viewport, keywords, all Open Graph (og), Twitter card (twitter), and article tags, and remaining named meta tags under `other`. Useful for SEO/technical audits and link-preview generation.",
+            "default": false
+          },
+          "ttl": {
+            "type": "integer",
+            "description": "Caller freshness tolerance in seconds for the cached entry. Omit (default) for unlimited tolerance — any cached entry is acceptable. Set to 0 to prefer a live fetch; a cached entry is still served if the origin's Cache-Control: max-age covers its age, or the host is in the small allowlist of operator-pinned never-expire domains.",
+            "minimum": 0
+          },
+          "per_url_timeout_ms": {
+            "type": "integer",
+            "description": "Wall-clock timeout budget in milliseconds applied independently to each URL. If one URL exceeds this budget, it returns a per-URL timeout error while other URLs in the same request continue.",
+            "minimum": 1,
+            "maximum": 110000
+          },
+          "if_none_match": {
+            "type": "string",
+            "description": "ETag validator from a prior fetch of this URL, forwarded verbatim as the If-None-Match header on the origin request. Only valid with a single URL — combining with a batch of URLs returns a 400. tf-fetch does not persist validators; the caller owns replaying them.",
+            "minLength": 1
+          },
+          "if_modified_since": {
+            "type": "string",
+            "description": "Last-Modified validator from a prior fetch of this URL, forwarded verbatim as the If-Modified-Since header on the origin request. Only valid with a single URL — combining with a batch of URLs returns a 400. tf-fetch does not persist validators; the caller owns replaying them.",
+            "minLength": 1
+          },
+          "include_etag_and_last_modified": {
+            "type": "boolean",
+            "description": "Opt-in to receiving `etag` / `last_modified` validators (and `not_modified` detection) on each result. Defaults to false — tf-fetch omits these fields unless requested. Independent of `if_none_match` / `if_modified_since`: works with a single URL or a batch."
+          },
+          "include_selectors": {
+            "type": "array",
+            "description": "Array of CSS selectors (1-20 entries, each 1-1000 characters) that scope extracted content (`text`, `links`, `image_links`) to elements matching ANY entry, concatenated in document order. Tag selectors cover semantic sections (`main`, `article`, `nav`); entries may themselves use CSS comma-grouping.",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          },
+          "exclude_selectors": {
+            "type": "array",
+            "description": "Array of CSS selectors (1-20 entries, each 1-1000 characters) for elements to remove before extraction — applied before `include_selectors` scopes what remains, so it also prunes inside selected regions. Entries may themselves use CSS comma-grouping. Entries that match nothing are a no-op, never an error, but URLs that resolve to direct PDF/CSV downloads fail with `selector_unsupported`.",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          }
+        },
+        "required": [
+          "urls"
+        ]
+      },
+      "timeout_ms": 120000
+    },
+    {
+      "name": "list_fetch_runs",
+      "description": "List fetch runs. Fetches in a window of up to 31 days, newest first.",
+      "method": "GET",
+      "base_url": "https://api.fetch.tinyfish.ai",
+      "path": "/runs",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "start_after": {
+            "type": "string",
+            "description": "Inclusive lower bound on when the run happened",
+            "format": "date-time"
+          },
+          "end_before": {
+            "type": "string",
+            "description": "Upper bound, at most 31 days after start_after",
+            "format": "date-time"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 20,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "cursor": {
+            "type": "string",
+            "description": "next_cursor from the previous page"
+          },
+          "owner": {
+            "type": "string",
+            "description": "Whose records: me (default for a personal key) or team, made by the team's workflow keys (the only choice for a workflow key)",
+            "enum": [
+              "me",
+              "team"
+            ]
+          }
+        },
+        "required": [
+          "start_after",
+          "end_before"
+        ]
+      }
+    },
+    {
+      "name": "list_fetch_usage",
+      "description": "List fetch usage. List fetch usage records for the authenticated user.",
+      "method": "GET",
+      "base_url": "https://api.fetch.tinyfish.ai",
+      "path": "/usage",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "start_after": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_before": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "failed"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "default": 100,
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "page": {
+            "type": "integer",
+            "default": 1,
+            "minimum": 1
+          },
+          "owner": {
+            "type": "string",
+            "description": "Whose records: me (default for a personal key) or team, made by the team's workflow keys (the only choice for a workflow key)",
+            "enum": [
+              "me",
+              "team"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "search_web",
+      "description": "Search the web, news or research papers and get ranked results with title, URL and snippet. Filter by domains, dates, recency, location and language; page through results with page (0 to 10).",
+      "method": "GET",
+      "base_url": "https://api.search.tinyfish.ai",
+      "path": "/",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Search query",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "purpose": {
+            "type": "string",
+            "description": "Why this search is being run — the underlying goal or task the results will be used for. Used to better rank results against your intent.",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "location": {
+            "type": "string",
+            "description": "Country code for geo-targeted results"
+          },
+          "language": {
+            "type": "string",
+            "description": "Language code for result language"
+          },
+          "include_domains": {
+            "type": "string",
+            "description": "Comma-separated list of domains to restrict results to"
+          },
+          "exclude_domains": {
+            "type": "string",
+            "description": "Comma-separated list of domains to exclude from results"
+          },
+          "domain_type": {
+            "type": "string",
+            "description": "Type of search to perform: \"web\" for standard results, \"news\" for news articles, \"research_paper\" for academic papers. Defaults to \"web\".",
+            "enum": [
+              "web",
+              "news",
+              "research_paper"
+            ]
+          },
+          "after_date": {
+            "type": "string",
+            "description": "Return results after this date (YYYY-MM-DD)"
+          },
+          "before_date": {
+            "type": "string",
+            "description": "Return results before this date (YYYY-MM-DD)"
+          },
+          "recency_minutes": {
+            "type": "integer",
+            "description": "Return results from the past N minutes (1 to 5,256,000).",
+            "minimum": 1,
+            "maximum": 5256000
+          },
+          "pub_year_min": {
+            "type": "integer",
+            "description": "Return research papers published on or after this year (0-9999, inclusive). Only supported for domain_type=research_paper.",
+            "minimum": 0,
+            "maximum": 9999
+          },
+          "pub_year_max": {
+            "type": "integer",
+            "description": "Return research papers published on or before this year (0-9999, inclusive). Only supported for domain_type=research_paper.",
+            "minimum": 0,
+            "maximum": 9999
+          },
+          "page": {
+            "type": "integer",
+            "description": "Page number for pagination, starting from 0 (max 10)",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "include_thumbnail": {
+            "type": "string",
+            "description": "When \"true\", each result includes a thumbnail_url when available. Defaults to false.",
+            "enum": [
+              "true",
+              "false"
+            ]
+          },
+          "fetch": {
+            "type": "string",
+            "description": "JSON-encoded fetch configuration object.",
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    },
+    {
+      "name": "list_search_runs",
+      "description": "List search runs. Searches in a window of up to 31 days, newest first.",
+      "method": "GET",
+      "base_url": "https://api.search.tinyfish.ai",
+      "path": "/runs",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "start_after": {
+            "type": "string",
+            "description": "Inclusive lower bound on when the run happened",
+            "format": "date-time"
+          },
+          "end_before": {
+            "type": "string",
+            "description": "Upper bound, at most 31 days after start_after",
+            "format": "date-time"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 20,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "cursor": {
+            "type": "string",
+            "description": "next_cursor from the previous page"
+          },
+          "owner": {
+            "type": "string",
+            "description": "Whose records: me (default for a personal key) or team, made by the team's workflow keys (the only choice for a workflow key)",
+            "enum": [
+              "me",
+              "team"
+            ]
+          }
+        },
+        "required": [
+          "start_after",
+          "end_before"
+        ]
+      }
+    },
+    {
+      "name": "list_search_usage",
+      "description": "List search usage. List search usage records for the authenticated user.",
+      "method": "GET",
+      "base_url": "https://api.search.tinyfish.ai",
+      "path": "/usage",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "start_after": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_before": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "failed"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "default": 100,
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "page": {
+            "type": "integer",
+            "default": 1,
+            "minimum": 1
+          },
+          "owner": {
+            "type": "string",
+            "description": "Whose records: me (default for a personal key) or team, made by the team's workflow keys (the only choice for a workflow key)",
+            "enum": [
+              "me",
+              "team"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "run_agent",
+      "description": "Run a TinyAgent web agent and wait for the result: it opens url, works toward goal in a browser and returns result (JSON matching output_schema when given). Blocks until done and cannot be cancelled; for long tasks use start_agent_run.",
+      "method": "POST",
+      "path": "/v1/automation/run",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Target website URL to automate",
+            "format": "uri"
+          },
+          "goal": {
+            "type": "string",
+            "description": "Natural language description of what to accomplish on the website",
+            "minLength": 1
+          },
+          "browser_profile": {
+            "type": "string",
+            "description": "Browser profile for execution. LITE uses standard browser, STEALTH uses anti-detection browser.",
+            "enum": [
+              "lite",
+              "stealth"
+            ]
+          },
+          "api_integration": {
+            "type": "string",
+            "description": "Name of the integration making this API call (e.g., \"dify\", \"zapier\", \"n8n\"). Used for analytics."
+          },
+          "agent_config": {
+            "type": "object",
+            "description": "Agent behavior configuration",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "description": "Agent behavior mode. \"strict\" enables fail-fast for test automation.",
+                "enum": [
+                  "default",
+                  "strict"
+                ]
+              },
+              "cursor_style": {
+                "type": "string",
+                "description": "Cursor style for the browser agent.",
+                "enum": [
+                  "fish",
+                  "standard",
+                  "green-pointer"
+                ]
+              },
+              "max_steps": {
+                "type": "integer",
+                "description": "Maximum tool-call steps before the agent stops. Defaults to 150.",
+                "minimum": 1,
+                "maximum": 500
+              },
+              "max_duration_seconds": {
+                "type": "integer",
+                "description": "Maximum wall-clock seconds before the agent stops. Defaults to no limit. If you set it, use 300 or more.",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "capture_config": {
+            "type": "object",
+            "description": "Configure which data to capture during the run.",
+            "properties": {
+              "elements": {
+                "type": "boolean"
+              },
+              "snapshots": {
+                "type": "boolean"
+              },
+              "screenshots": {
+                "type": "boolean"
+              },
+              "recording": {
+                "type": "boolean"
+              },
+              "html": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          "webhook_url": {
+            "type": "string",
+            "description": "HTTPS URL to receive webhook notifications for run lifecycle events. Must use HTTPS.",
+            "format": "uri"
+          },
+          "use_vault": {
+            "type": "boolean",
+            "description": "Opt-in to vault credentials for this run. When true, enabled vault items are included. Defaults to false."
+          },
+          "use_profile": {
+            "type": "boolean",
+            "description": "Opt-in to the default Browser Context Profile if Browser Context Profiles are enabled; legacy callers are silently ignored when the profiles feature is disabled. Returns 400 when enabled but no default profile is set."
+          },
+          "profile_id": {
+            "type": "string",
+            "description": "Browser Context Profile ID to use when use_profile is true.",
+            "minLength": 1
+          },
+          "credential_item_ids": {
+            "type": "array",
+            "description": "Scope vault credentials to specific credential URIs. Requires use_vault to be true. If omitted with use_vault: true, all enabled items are used.",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "proxy_config": {
+            "type": "object",
+            "description": "Proxy configuration",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "description": "Enable proxy for this automation run"
+              },
+              "country_code": {
+                "type": "string",
+                "description": "Proxy exit country (ISO 3166-1 alpha-2). Defaults to US."
+              }
+            },
+            "required": [
+              "enabled"
+            ],
+            "additionalProperties": false
+          },
+          "output_schema": {
+            "type": "object",
+            "description": "Optional provider-supported structured-output schema subset for the run result. Unsupported fields are rejected before the request is accepted.",
+            "properties": {},
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "url",
+          "goal"
+        ]
+      },
+      "timeout_ms": 600000
+    },
+    {
+      "name": "start_agent_run",
+      "description": "Start a TinyAgent web agent run in the background and get its run_id at once. Poll get_run until status is COMPLETED, FAILED or CANCELLED. While it runs, get_run returns a streaming_url to watch the browser.",
+      "method": "POST",
+      "path": "/v1/automation/run-async",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Target website URL to automate",
+            "format": "uri"
+          },
+          "goal": {
+            "type": "string",
+            "description": "Natural language description of what to accomplish on the website",
+            "minLength": 1
+          },
+          "browser_profile": {
+            "type": "string",
+            "description": "Browser profile for execution. LITE uses standard browser, STEALTH uses anti-detection browser.",
+            "enum": [
+              "lite",
+              "stealth"
+            ]
+          },
+          "api_integration": {
+            "type": "string",
+            "description": "Name of the integration making this API call (e.g., \"dify\", \"zapier\", \"n8n\"). Used for analytics."
+          },
+          "agent_config": {
+            "type": "object",
+            "description": "Agent behavior configuration",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "description": "Agent behavior mode. \"strict\" enables fail-fast for test automation.",
+                "enum": [
+                  "default",
+                  "strict"
+                ]
+              },
+              "cursor_style": {
+                "type": "string",
+                "description": "Cursor style for the browser agent.",
+                "enum": [
+                  "fish",
+                  "standard",
+                  "green-pointer"
+                ]
+              },
+              "max_steps": {
+                "type": "integer",
+                "description": "Maximum tool-call steps before the agent stops. Defaults to 150.",
+                "minimum": 1,
+                "maximum": 500
+              },
+              "max_duration_seconds": {
+                "type": "integer",
+                "description": "Maximum wall-clock seconds before the agent stops. Defaults to no limit. If you set it, use 300 or more.",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "capture_config": {
+            "type": "object",
+            "description": "Configure which data to capture during the run.",
+            "properties": {
+              "elements": {
+                "type": "boolean"
+              },
+              "snapshots": {
+                "type": "boolean"
+              },
+              "screenshots": {
+                "type": "boolean"
+              },
+              "recording": {
+                "type": "boolean"
+              },
+              "html": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          "webhook_url": {
+            "type": "string",
+            "description": "HTTPS URL to receive webhook notifications for run lifecycle events. Must use HTTPS.",
+            "format": "uri"
+          },
+          "use_vault": {
+            "type": "boolean",
+            "description": "Opt-in to vault credentials for this run. When true, enabled vault items are included. Defaults to false."
+          },
+          "use_profile": {
+            "type": "boolean",
+            "description": "Opt-in to the default Browser Context Profile if Browser Context Profiles are enabled; legacy callers are silently ignored when the profiles feature is disabled. Returns 400 when enabled but no default profile is set."
+          },
+          "profile_id": {
+            "type": "string",
+            "description": "Browser Context Profile ID to use when use_profile is true.",
+            "minLength": 1
+          },
+          "credential_item_ids": {
+            "type": "array",
+            "description": "Scope vault credentials to specific credential URIs. Requires use_vault to be true. If omitted with use_vault: true, all enabled items are used.",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "proxy_config": {
+            "type": "object",
+            "description": "Proxy configuration",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "description": "Enable proxy for this automation run"
+              },
+              "country_code": {
+                "type": "string",
+                "description": "Proxy exit country (ISO 3166-1 alpha-2). Defaults to US."
+              }
+            },
+            "required": [
+              "enabled"
+            ],
+            "additionalProperties": false
+          },
+          "output_schema": {
+            "type": "object",
+            "description": "Optional provider-supported structured-output schema subset for the run result. Unsupported fields are rejected before the request is accepted.",
+            "properties": {},
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "url",
+          "goal"
+        ]
+      }
+    },
+    {
+      "name": "start_agent_runs_batch",
+      "description": "Start multiple automations asynchronously. Creates and enqueues multiple automation runs in a single request, returning run_ids immediately without waiting for completion.",
+      "method": "POST",
+      "path": "/v1/automation/run-batch",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "runs": {
+            "type": "array",
+            "description": "Array of run configurations (1-100)",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "description": "Target website URL to automate",
+                  "format": "uri"
+                },
+                "goal": {
+                  "type": "string",
+                  "description": "Natural language description of what to accomplish on the website",
+                  "minLength": 1
+                },
+                "browser_profile": {
+                  "type": "string",
+                  "description": "Browser profile for execution. LITE uses standard browser, STEALTH uses anti-detection browser.",
+                  "enum": [
+                    "lite",
+                    "stealth"
+                  ]
+                },
+                "api_integration": {
+                  "type": "string",
+                  "description": "Name of the integration making this API call (e.g., \"dify\", \"zapier\", \"n8n\"). Used for analytics."
+                },
+                "agent_config": {
+                  "type": "object",
+                  "description": "Agent behavior configuration",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "description": "Agent behavior mode. \"strict\" enables fail-fast for test automation.",
+                      "enum": [
+                        "default",
+                        "strict"
+                      ]
+                    },
+                    "cursor_style": {
+                      "type": "string",
+                      "description": "Cursor style for the browser agent.",
+                      "enum": [
+                        "fish",
+                        "standard",
+                        "green-pointer"
+                      ]
+                    },
+                    "max_steps": {
+                      "type": "integer",
+                      "description": "Maximum tool-call steps before the agent stops. Defaults to 150.",
+                      "minimum": 1,
+                      "maximum": 500
+                    },
+                    "max_duration_seconds": {
+                      "type": "integer",
+                      "description": "Maximum wall-clock seconds before the agent stops. Defaults to no limit. If you set it, use 300 or more.",
+                      "minimum": 1
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "capture_config": {
+                  "type": "object",
+                  "description": "Configure which data to capture during the run.",
+                  "properties": {
+                    "elements": {
+                      "type": "boolean"
+                    },
+                    "snapshots": {
+                      "type": "boolean"
+                    },
+                    "screenshots": {
+                      "type": "boolean"
+                    },
+                    "recording": {
+                      "type": "boolean"
+                    },
+                    "html": {
+                      "type": "boolean"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "webhook_url": {
+                  "type": "string",
+                  "description": "HTTPS URL to receive webhook notifications for run lifecycle events. Must use HTTPS.",
+                  "format": "uri"
+                },
+                "use_vault": {
+                  "type": "boolean",
+                  "description": "Opt-in to vault credentials for this run. When true, enabled vault items are included. Defaults to false."
+                },
+                "use_profile": {
+                  "type": "boolean",
+                  "description": "Opt-in to the default Browser Context Profile if Browser Context Profiles are enabled; legacy callers are silently ignored when the profiles feature is disabled. Returns 400 when enabled but no default profile is set."
+                },
+                "credential_item_ids": {
+                  "type": "array",
+                  "description": "Scope vault credentials to specific credential URIs. Requires use_vault to be true. If omitted with use_vault: true, all enabled items are used.",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "proxy_config": {
+                  "type": "object",
+                  "description": "Proxy configuration",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "description": "Enable proxy for this automation run"
+                    },
+                    "country_code": {
+                      "type": "string",
+                      "description": "Proxy exit country (ISO 3166-1 alpha-2). Defaults to US."
+                    }
+                  },
+                  "required": [
+                    "enabled"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "url",
+                "goal"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "profile_id": {
+            "type": "string",
+            "description": "Browser Context Profile ID to use when use_profile is true.",
+            "minLength": 1
+          },
+          "output_schema": {
+            "type": "object",
+            "description": "Optional provider-supported structured-output schema subset applied to every run in the batch. Unsupported fields are rejected before the request is accepted.",
+            "properties": {},
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "runs"
+        ]
+      }
+    },
+    {
+      "name": "list_runs",
+      "description": "List and search runs. List automation runs with optional filtering by status, goal text, and date range.",
+      "method": "GET",
+      "path": "/v1/runs",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Filter by run status",
+            "enum": [
+              "PENDING",
+              "RUNNING",
+              "COMPLETED",
+              "FAILED",
+              "CANCELLED"
+            ]
+          },
+          "goal": {
+            "type": "string",
+            "description": "Filter runs by goal text (case-insensitive partial match)",
+            "maxLength": 500
+          },
+          "created_after": {
+            "type": "string",
+            "description": "Filter runs created after this ISO 8601 timestamp",
+            "format": "date-time"
+          },
+          "created_before": {
+            "type": "string",
+            "description": "Filter runs created before this ISO 8601 timestamp",
+            "format": "date-time"
+          },
+          "sort_direction": {
+            "type": "string",
+            "description": "Sort order by created_at",
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "default": "desc"
+          },
+          "cursor": {
+            "type": "string",
+            "description": "Cursor for pagination (from previous response)"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum number of results to return (1-100)",
+            "default": 20,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "owner": {
+            "type": "string",
+            "description": "Whose records: me (default for a personal key) or team, made by the team's workflow keys (the only choice for a workflow key)",
+            "enum": [
+              "me",
+              "team"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "get_run",
+      "description": "Get run by ID. Get detailed information about a specific automation run by its ID.",
+      "method": "GET",
+      "path": "/v1/runs/{id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Run ID",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "screenshots": {
+            "type": "string",
+            "description": "Screenshot delivery mode. url: absolute URLs to screenshot images. base64: inline data URIs. none: omit screenshots. Defaults to url.",
+            "enum": [
+              "base64",
+              "url",
+              "none"
+            ],
+            "default": "url"
+          },
+          "html": {
+            "type": "string",
+            "description": "HTML snapshot delivery mode. url: absolute URLs to HTML snapshot pages (only non-null when capture_config.html was enabled). none: omit HTML URLs. Defaults to url.",
+            "enum": [
+              "url",
+              "none"
+            ],
+            "default": "url"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "get_runs_batch",
+      "description": "Get multiple runs by IDs. Retrieve multiple runs by their IDs in a single request.",
+      "method": "POST",
+      "path": "/v1/runs/batch",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "run_ids": {
+            "type": "array",
+            "description": "Array of run IDs (1-100)",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "run_ids"
+        ]
+      }
+    },
+    {
+      "name": "cancel_run",
+      "description": "Cancel run by ID. Cancel a run by ID.",
+      "method": "POST",
+      "path": "/v1/runs/{id}/cancel",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Run ID",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "cancel_runs_batch",
+      "description": "Cancel multiple runs by IDs. Cancel multiple runs by their IDs in a single request.",
+      "method": "POST",
+      "path": "/v1/runs/batch/cancel",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "run_ids": {
+            "type": "array",
+            "description": "Array of run IDs (1-100)",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "run_ids"
+        ]
+      }
+    },
+    {
+      "name": "get_run_step_screenshot",
+      "description": "Get step screenshot. Serve the JPEG screenshot captured at a specific step via API key.",
+      "method": "GET",
+      "path": "/v1/runs/{id}/steps/{stepId}/screenshot",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Run ID",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "stepId": {
+            "type": "string",
+            "description": "Step ID (event ID)",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "required": [
+          "id",
+          "stepId"
+        ]
+      }
+    },
+    {
+      "name": "get_run_step_html",
+      "description": "Get step HTML snapshot. Serve the full-page HTML snapshot captured at a specific step via API key.",
+      "method": "GET",
+      "path": "/v1/runs/{id}/steps/{stepId}/html",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Run ID",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "stepId": {
+            "type": "string",
+            "description": "Step ID (event ID)",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "required": [
+          "id",
+          "stepId"
+        ]
+      }
+    },
+    {
+      "name": "list_profiles",
+      "description": "List Browser Context Profiles.",
+      "method": "GET",
+      "path": "/v1/profiles",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "create_profile",
+      "description": "Create a browser profile that keeps logins for agent runs (use_profile and profile_id). Sign in with start_profile_setup, then save_profile.",
+      "method": "POST",
+      "path": "/v1/profiles",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "set_as_default": {
+            "type": "boolean"
+          },
+          "proxy_country_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "get_profile",
+      "description": "Get a Browser Context Profile.",
+      "method": "GET",
+      "path": "/v1/profiles/{profileId}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "description": "Browser Context Profile ID",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "profileId"
+        ]
+      }
+    },
+    {
+      "name": "update_profile",
+      "description": "Update a Browser Context Profile.",
+      "method": "PATCH",
+      "path": "/v1/profiles/{profileId}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "description": "Browser Context Profile ID",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "set_as_default": {
+            "type": "boolean"
+          },
+          "proxy_country_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "profileId"
+        ]
+      }
+    },
+    {
+      "name": "delete_profile",
+      "description": "Delete a Browser Context Profile.",
+      "method": "DELETE",
+      "path": "/v1/profiles/{profileId}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "description": "Browser Context Profile ID",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "profileId"
+        ]
+      }
+    },
+    {
+      "name": "start_profile_setup",
+      "description": "Create a profile setup session. Starts a temporary setup browser for a Browser Context Profile.",
+      "method": "POST",
+      "path": "/v1/profiles/{profileId}/setup-session",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "description": "Browser Context Profile ID",
+            "minLength": 1
+          },
+          "url": {
+            "type": "string",
+            "description": "Target URL the browser session will navigate to on startup. Bare domains (e.g. tinyfish.ai) are automatically prefixed with https://. If omitted, the browser starts at about:blank."
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "description": "Inactivity timeout in seconds (5–86400). If omitted, null, or greater than your plan maximum, the plan maximum is used.",
+            "minimum": 5,
+            "maximum": 86400
+          }
+        },
+        "required": [
+          "profileId"
+        ]
+      }
+    },
+    {
+      "name": "cancel_profile_setup",
+      "description": "Cancel a profile setup session. Cancels a running Browser Context Profile setup session and discards unsaved setup state.",
+      "method": "POST",
+      "path": "/v1/profiles/{profileId}/setup-session/cancel",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "description": "Browser Context Profile ID",
+            "minLength": 1
+          },
+          "session_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "profileId",
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "save_profile",
+      "description": "Save a profile setup session. Captures cookies, local storage, and session storage from a running setup session into the Browser Context Profile.",
+      "method": "POST",
+      "path": "/v1/profiles/{profileId}/save",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "description": "Browser Context Profile ID",
+            "minLength": 1
+          },
+          "session_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "signed_in_sites": {
+            "type": "array",
+            "description": "Sites the user says they signed into during this setup, as hosts or URLs. Each is recorded as signed in only if this save wrote cookies for it; for sites TinyFish can check, its sign-in cookie must be saved too. Ignored when sign-in tracking is not enabled for the account.",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 253
+            }
+          }
+        },
+        "required": [
+          "profileId",
+          "session_id"
+        ]
+      }
+    },
+    {
+      "name": "upload_profile_state",
+      "description": "Upload Browser Context Profile state.",
+      "method": "POST",
+      "path": "/v1/profiles/{profileId}/upload",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "description": "Browser Context Profile ID",
+            "minLength": 1
+          },
+          "cookies": {
+            "type": "array",
+            "maxItems": 3000,
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "value": {
+                  "type": "string",
+                  "maxLength": 16384
+                },
+                "domain": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                },
+                "path": {
+                  "type": "string",
+                  "maxLength": 4096
+                },
+                "httpOnly": {
+                  "type": "boolean"
+                },
+                "secure": {
+                  "type": "boolean"
+                },
+                "sameSite": {
+                  "type": "string",
+                  "enum": [
+                    "Strict",
+                    "Lax",
+                    "None"
+                  ]
+                },
+                "expires": {
+                  "type": "number"
+                },
+                "sourceScheme": {
+                  "type": "string",
+                  "maxLength": 10
+                },
+                "sourcePort": {
+                  "type": "number"
+                },
+                "partitionKey": {
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "priority": {
+                  "type": "string",
+                  "enum": [
+                    "Low",
+                    "Medium",
+                    "High"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "value",
+                "domain"
+              ],
+              "additionalProperties": {}
+            }
+          },
+          "localStorage": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "origin": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2048
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "maxLength": 4096
+                      },
+                      "value": {
+                        "type": "string",
+                        "maxLength": 5242880
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "value"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "origin",
+                "items"
+              ]
+            }
+          },
+          "sessionStorage": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "origin": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2048
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "maxLength": 4096
+                      },
+                      "value": {
+                        "type": "string",
+                        "maxLength": 5242880
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "value"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "origin",
+                "items"
+              ]
+            }
+          }
+        },
+        "required": [
+          "profileId",
+          "cookies"
+        ]
+      }
+    },
+    {
+      "name": "delete_profile_domain",
+      "description": "Delete a saved profile domain.",
+      "method": "DELETE",
+      "path": "/v1/profiles/{profileId}/domains/{domain}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "description": "Browser Context Profile ID",
+            "minLength": 1
+          },
+          "domain": {
+            "type": "string",
+            "description": "Domain to remove from the Browser Context Profile",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "profileId",
+          "domain"
+        ]
+      }
+    },
+    {
+      "name": "get_usage_totals",
+      "description": "Get usage totals. Units of one product per UTC day or per API key over up to 31 days, from 2026-10-01.",
+      "method": "GET",
+      "path": "/v1/usage",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "product": {
+            "type": "string",
+            "enum": [
+              "search",
+              "fetch"
+            ]
+          },
+          "start_date": {
+            "type": "string",
+            "description": "First UTC day, inclusive; 2026-10-01 or later",
+            "format": "date"
+          },
+          "end_date": {
+            "type": "string",
+            "description": "UTC day after the last, at most 31 days after start_date",
+            "format": "date"
+          },
+          "owner": {
+            "type": "string",
+            "description": "Whose records: me (default for a personal key) or team, made by the team's workflow keys (the only choice for a workflow key)",
+            "enum": [
+              "me",
+              "team"
+            ]
+          },
+          "group_by": {
+            "type": "string",
+            "enum": [
+              "day",
+              "key"
+            ],
+            "default": "day"
+          }
+        },
+        "required": [
+          "product",
+          "start_date",
+          "end_date"
+        ]
+      }
+    },
+    {
+      "name": "get_wallet",
+      "description": "Get the prepaid wallet balance in USD, auto-reload settings and current per-product rates.",
+      "method": "GET",
+      "path": "/v1/wallet",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "list_vault_connections",
+      "description": "List vault connections. List all connected vault providers for the authenticated user.",
+      "method": "GET",
+      "path": "/v1/vault/connections",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "create_vault_connection",
+      "description": "Connect a vault provider. Connect a supported password manager and immediately sync display-safe credential metadata.",
+      "method": "POST",
+      "path": "/v1/vault/connections",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "Vault provider identifier.",
+            "enum": [
+              "1password",
+              "bitwarden"
+            ]
+          },
+          "token": {
+            "type": "string",
+            "description": "1Password service account token. Required when provider is 1password."
+          },
+          "clientId": {
+            "type": "string",
+            "description": "Bitwarden client ID. Required when provider is bitwarden."
+          },
+          "clientSecret": {
+            "type": "string",
+            "description": "Bitwarden client secret. Required when provider is bitwarden."
+          },
+          "masterPassword": {
+            "type": "string",
+            "description": "Bitwarden master password. Required when provider is bitwarden."
+          },
+          "serverUrl": {
+            "type": "string",
+            "description": "Optional self-hosted Bitwarden server URL.",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "provider"
+        ]
+      }
+    },
+    {
+      "name": "delete_vault_connection",
+      "description": "Disconnect a vault provider. Disconnect a vault provider and remove its stored enabled items.",
+      "method": "DELETE",
+      "path": "/v1/vault/connections/{connectionId}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "connectionId"
+        ]
+      }
+    },
+    {
+      "name": "list_vault_items",
+      "description": "List vault items. List all vault items currently available from connected providers.",
+      "method": "GET",
+      "path": "/v1/vault/items",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "sync_vault_items",
+      "description": "Sync vault items. Sync items from connected providers and return merged item state plus sync counters.",
+      "method": "POST",
+      "path": "/v1/vault/items/sync",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "start_research",
+      "description": "Start a TinyResearch run that researches query on the web and writes a cited report. Returns research_run_id at once; poll get_research_run until COMPLETED, FAILED, CANCELLED or TIMED_OUT. Billed per brief (more in max mode).",
+      "method": "POST",
+      "path": "/v1/automation/run-research-async",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Research question",
+            "minLength": 1,
+            "maxLength": 10000
+          },
+          "mode": {
+            "type": "string",
+            "description": "Depth of research. Omitted selects deep.",
+            "enum": [
+              "deep",
+              "max"
+            ]
+          },
+          "output_language": {
+            "type": "string",
+            "description": "BCP 47 language tag for the report"
+          },
+          "domain_filter": {
+            "type": "object",
+            "description": "Domain preferences. Each list accepts at most 150 entries.",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "description": "include prioritizes the domains; exclusive restricts results to them",
+                "enum": [
+                  "include",
+                  "exclusive"
+                ]
+              },
+              "domains": {
+                "type": "array",
+                "description": "Domains to prefer or require",
+                "maxItems": 150,
+                "items": {
+                  "type": "string"
+                }
+              },
+              "block": {
+                "type": "array",
+                "description": "Domains to always remove",
+                "maxItems": 150,
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "prior_run_id": {
+            "type": "string",
+            "description": "Seed this run with a completed report and its evidence"
+          },
+          "session_id": {
+            "type": "string",
+            "description": "Continue a research session. Mutually exclusive with prior_run_id.",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    },
+    {
+      "name": "list_research_runs",
+      "description": "List research runs. List saved research runs with optional filtering by status, query text, and date range.",
+      "method": "GET",
+      "path": "/v1/research-run",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Filter by research run status",
+            "enum": [
+              "RUNNING",
+              "COMPLETED",
+              "FAILED",
+              "CANCELLED",
+              "TIMED_OUT",
+              "QUEUED"
+            ]
+          },
+          "query": {
+            "type": "string",
+            "description": "Filter by query text (case-insensitive partial match)",
+            "maxLength": 500
+          },
+          "created_after": {
+            "type": "string",
+            "description": "Filter runs created after this ISO 8601 timestamp",
+            "format": "date-time"
+          },
+          "created_before": {
+            "type": "string",
+            "description": "Filter runs created before this ISO 8601 timestamp",
+            "format": "date-time"
+          },
+          "sort_direction": {
+            "type": "string",
+            "description": "Sort order by created_at",
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "default": "desc"
+          },
+          "cursor": {
+            "type": "string",
+            "description": "Cursor for pagination (from previous response). Must be replayed with the same sort_direction used to generate it."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum number of results to return (1-100)",
+            "default": 20,
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      }
+    },
+    {
+      "name": "get_research_run",
+      "description": "Get research run by ID. Retrieve one saved research run, including the plan, evidence, and per-iteration working state.",
+      "method": "GET",
+      "path": "/v1/research-run/{research_run_id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "research_run_id": {
+            "type": "string",
+            "description": "Research run identifier"
+          }
+        },
+        "required": [
+          "research_run_id"
+        ]
+      }
+    },
+    {
+      "name": "cancel_research_run",
+      "description": "Cancel research run by ID. Cancel a running research run.",
+      "method": "POST",
+      "path": "/v1/research-run/{research_run_id}/cancel",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "research_run_id": {
+            "type": "string",
+            "description": "Research run identifier"
+          }
+        },
+        "required": [
+          "research_run_id"
+        ]
+      }
+    },
+    {
+      "name": "create_monitor",
+      "description": "Create a Monitor. Create a Page (fetch) or Topic (search) Monitor and capture its baseline run.",
+      "method": "POST",
+      "path": "/v1/monitors",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Optional name for this Monitor.",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "schedule_cron": {
+            "type": "string",
+            "description": "Five-field cron expression, evaluated in UTC by default. Prefix with `CRON_TZ=<IANA zone>` (e.g. `CRON_TZ=America/New_York 0 9 * * 1-5`) to run in a timezone.",
+            "maxLength": 100
+          },
+          "webhook_url": {
+            "type": "string",
+            "description": "Optional URL that receives each scheduled run's results.",
+            "format": "uri"
+          },
+          "purpose": {
+            "type": "string",
+            "description": "Optional plain-language description of the change that matters, e.g. \"the price drops\".",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "fetch"
+            ]
+          },
+          "config": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "description": "Public webpage URL to monitor",
+                "format": "uri"
+              },
+              "format": {
+                "type": "string",
+                "description": "Fetch output format",
+                "enum": [
+                  "markdown",
+                  "html",
+                  "json"
+                ],
+                "default": "json"
+              },
+              "links": {
+                "type": "boolean",
+                "description": "Include links from the webpage",
+                "default": false
+              },
+              "image_links": {
+                "type": "boolean",
+                "description": "Include image links from the webpage",
+                "default": false
+              },
+              "ttl": {
+                "type": "integer",
+                "description": "Deprecated. Fetch Monitors always bypass the cache.",
+                "default": 0,
+                "minimum": 0
+              },
+              "include_selectors": {
+                "type": "array",
+                "description": "CSS selectors that scope each run to matching elements, e.g. a price. A run fails if none match.",
+                "minItems": 1,
+                "maxItems": 20,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                }
+              },
+              "exclude_selectors": {
+                "type": "array",
+                "description": "CSS selectors for elements to remove before comparing, e.g. ads or timestamps.",
+                "minItems": 1,
+                "maxItems": 20,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                }
+              }
+            },
+            "required": [
+              "url"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "config",
+          "schedule_cron",
+          "type"
+        ]
+      }
+    },
+    {
+      "name": "list_monitors",
+      "description": "List Monitors.",
+      "method": "GET",
+      "path": "/v1/monitors",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "get_monitor",
+      "description": "Get a Monitor.",
+      "method": "GET",
+      "path": "/v1/monitors/{id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Monitor ID",
+            "minLength": 1,
+            "maxLength": 36
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "update_monitor",
+      "description": "Update a Monitor. Send status alone to pause or resume, or any of schedule_cron, name, webhook_url, and purpose to edit.",
+      "method": "PATCH",
+      "path": "/v1/monitors/{id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Monitor ID",
+            "minLength": 1,
+            "maxLength": 36
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "paused"
+            ]
+          },
+          "schedule_cron": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "webhook_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "purpose": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "delete_monitor",
+      "description": "Delete a Monitor. Delete a Monitor and its schedule.",
+      "method": "DELETE",
+      "path": "/v1/monitors/{id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Monitor ID",
+            "minLength": 1,
+            "maxLength": 36
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "run_monitor_now",
+      "description": "Run a Monitor now. Run a Monitor immediately, outside its schedule.",
+      "method": "POST",
+      "path": "/v1/monitors/{id}/runs",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Monitor ID",
+            "minLength": 1,
+            "maxLength": 36
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "create_dataset",
+      "description": "Create a dataset. Describe the dataset in a prompt, or send a spec from /v1/datasets/plan.",
+      "method": "POST",
+      "path": "/v1/datasets",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "description": "What the dataset should contain, in plain English",
+            "minLength": 3,
+            "maxLength": 15000
+          },
+          "spec": {
+            "type": "object",
+            "description": "A schema to use as is, such as one returned by POST /v1/datasets/plan",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1
+              },
+              "columns": {
+                "type": "array",
+                "description": "At most 10 columns for a new dataset, the key included.",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "string",
+                        "number",
+                        "boolean",
+                        "url",
+                        "date"
+                      ]
+                    },
+                    "is_primary_key": {
+                      "type": "boolean",
+                      "description": "Exactly one column: the one that names the entity. Never a boolean."
+                    },
+                    "retrieval_hint": {
+                      "type": "string",
+                      "maxLength": 2000
+                    },
+                    "format": {
+                      "type": "string",
+                      "maxLength": 2000
+                    },
+                    "examples": {
+                      "type": "array",
+                      "maxItems": 3,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    },
+                    "is_unique": {
+                      "type": "boolean",
+                      "description": "A url or string column besides the key; at most three per spec."
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "type",
+                    "is_primary_key"
+                  ]
+                }
+              },
+              "keep_when": {
+                "type": "object",
+                "description": "Keeps rows where this boolean column is true; must name a boolean column.",
+                "properties": {
+                  "column": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "column"
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "description",
+              "columns"
+            ]
+          },
+          "target_rows": {
+            "type": "integer",
+            "description": "Rows to fill the dataset to, 1 to 250",
+            "minimum": 1,
+            "maximum": 250
+          },
+          "populate": {
+            "type": "boolean",
+            "description": "Start filling the dataset right away",
+            "default": true
+          }
+        }
+      }
+    },
+    {
+      "name": "plan_dataset",
+      "description": "Plan a dataset schema. The schema the agent would use for a prompt, to review or edit before creating.",
+      "method": "POST",
+      "path": "/v1/datasets/plan",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "description": "What the dataset should contain, in plain English",
+            "minLength": 3,
+            "maxLength": 15000
+          }
+        },
+        "required": [
+          "prompt"
+        ]
+      }
+    },
+    {
+      "name": "list_datasets",
+      "description": "List datasets. Newest first.",
+      "method": "GET",
+      "path": "/v1/datasets",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 20,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "cursor": {
+            "type": "string",
+            "description": "The previous page's next_cursor"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_dataset",
+      "description": "Get a dataset.",
+      "method": "GET",
+      "path": "/v1/datasets/{id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Dataset ID",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "delete_dataset",
+      "description": "Delete a dataset. Removes the dataset and its rows.",
+      "method": "DELETE",
+      "path": "/v1/datasets/{id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Dataset ID",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "list_dataset_rows",
+      "description": "Get rows. One page of rows in insertion order, with the typed columns.",
+      "method": "GET",
+      "path": "/v1/datasets/{id}/rows",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Dataset ID",
+            "format": "uuid"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 500,
+            "minimum": 1,
+            "maximum": 2000
+          },
+          "after": {
+            "type": "string",
+            "description": "The previous page's next_cursor",
+            "maxLength": 32
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "populate_dataset",
+      "description": "Populate a dataset. Fills the dataset to its target from what the last run learned.",
+      "method": "POST",
+      "path": "/v1/datasets/{id}/populate",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Dataset ID",
+            "format": "uuid"
+          },
+          "reset": {
+            "type": "boolean",
+            "description": "Empty the dataset before filling it",
+            "default": false
+          },
+          "target_rows": {
+            "type": "integer",
+            "description": "Rows to fill the dataset to, 1 to 250",
+            "minimum": 1,
+            "maximum": 250
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "cancel_dataset_run",
+      "description": "Cancel a run.",
+      "method": "POST",
+      "path": "/v1/datasets/{id}/runs/{runId}/cancel",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Dataset ID",
+            "format": "uuid"
+          },
+          "runId": {
+            "type": "string",
+            "description": "Run ID, from the dataset's `run`",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id",
+          "runId"
+        ]
+      }
+    }
+  ]
+}
