@@ -1,38 +1,196 @@
 {
   "slug": "reddit",
   "name": "Reddit",
-  "description": "MCP server for Reddit - posts, comments, subreddits, search, user info",
+  "description": "Reddit Data API: read subreddit posts, search, comment trees and user profiles, and submit posts, comment and delete your own content as the connected account. Needs a Reddit app approved for API access; Reddit's Responsible Builder Policy bans automated voting and karma farming and requires written approval for commercial use.",
   "logo": "https://www.google.com/s2/favicons?domain=reddit.com&sz=128",
-  "categories": ["social", "community", "content", "search"],
+  "categories": [
+    "social",
+    "community",
+    "content",
+    "search"
+  ],
   "base_url": "https://oauth.reddit.com",
   "auth": {
-    "types": ["oauth2", "bearer"],
+    "types": [
+      "oauth2",
+      "bearer"
+    ],
     "headers": {
       "Authorization": "Bearer {{token}}",
-      "User-Agent": "{{userAgent}}"
+      "User-Agent": "{{userAgent}}",
+      "Content-Type": "application/x-www-form-urlencoded"
     },
     "credential_fields": [
-      { "name": "token", "label": "OAuth Access Token" },
-      { "name": "clientId", "label": "Client ID" },
-      { "name": "clientSecret", "label": "Client Secret" },
-      { "name": "userAgent", "label": "User-Agent", "description": "e.g. myapp/1.0 by u/username" }
-    ]
+      {
+        "name": "token",
+        "label": "token",
+        "type": "password",
+        "required": false,
+        "source": "oauth",
+        "hidden": true
+      },
+      {
+        "name": "refresh_token",
+        "label": "refresh_token",
+        "type": "password",
+        "required": false,
+        "source": "oauth",
+        "hidden": true
+      },
+      {
+        "name": "expires_in",
+        "label": "expires_in",
+        "required": false,
+        "source": "oauth",
+        "hidden": true
+      },
+      {
+        "name": "expires_at",
+        "label": "expires_at",
+        "required": false,
+        "source": "oauth",
+        "hidden": true
+      },
+      {
+        "name": "token_type",
+        "label": "token_type",
+        "required": false,
+        "source": "oauth",
+        "hidden": true
+      },
+      {
+        "name": "scope",
+        "label": "scope",
+        "required": false,
+        "source": "oauth",
+        "hidden": true
+      },
+      {
+        "name": "userAgent",
+        "label": "User-Agent",
+        "description": "Reddit requires a unique, descriptive User-Agent and heavily limits generic ones. Use <platform>:<app id>:<version> (by /u/<your username>), e.g. server:com.example.agent:v1.0 (by /u/yourname).",
+        "default": "server:ai.apteva.reddit:v1.0",
+        "required": false,
+        "exposure": "public"
+      }
+    ],
+    "oauth2": {
+      "authorize_url": "https://www.reddit.com/api/v1/authorize",
+      "token_url": "https://www.reddit.com/api/v1/access_token",
+      "scopes": [
+        "identity",
+        "read",
+        "submit",
+        "edit"
+      ],
+      "scope_separator": " ",
+      "client_id_required": true,
+      "client_secret_required": true,
+      "pkce": false,
+      "token_auth_basic_only": true,
+      "extra_authorize_params": {
+        "duration": "permanent"
+      },
+      "setup_url": "https://www.reddit.com/prefs/apps",
+      "setup_steps": [
+        "Reddit approves API access per app: request it through Reddit's developer support form if your account has no approved app yet. Commercial use needs Reddit's written approval.",
+        "At reddit.com/prefs/apps, create an app of type web app and set its redirect URI to the Apteva callback URL shown here.",
+        "Copy the client ID (under the app name) and the secret into this connection, then sign in with the Reddit account the agent should act as.",
+        "Set the User-Agent to name your app and your Reddit username. Reddit allows 100 requests per minute per app."
+      ]
+    }
+  },
+  "health_check": {
+    "tool": "get_me"
   },
   "tools": [
     {
-      "name": "get_subreddit_posts",
-      "description": "Get posts from a subreddit",
+      "name": "get_me",
+      "description": "Get the signed-in Reddit account: username, karma, account age and whether it is verified.",
       "method": "GET",
-      "path": "/r/{subreddit}/{sort}",
+      "path": "/api/v1/me?raw_json=1",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      },
+      "mock_response": {
+        "name": "apteva",
+        "id": "x1y2z3",
+        "link_karma": 12,
+        "comment_karma": 48,
+        "created_utc": 1700000000,
+        "verified": true
+      }
+    },
+    {
+      "name": "get_subreddit_posts",
+      "description": "List a subreddit's posts sorted by hot, new, top, rising or controversial. Results are a Listing: posts are in data.children, and data.after is the cursor for the next page.",
+      "method": "GET",
+      "path": "/r/{subreddit}/{sort}?raw_json=1",
       "input_schema": {
         "type": "object",
         "properties": {
-          "subreddit": { "type": "string" },
-          "sort": { "type": "string", "enum": ["hot", "new", "top", "rising", "controversial"] },
-          "t": { "type": "string" },
-          "limit": { "type": "number" }
+          "subreddit": {
+            "type": "string",
+            "description": "Subreddit name without r/, e.g. programming. Combine several with +, e.g. python+golang."
+          },
+          "sort": {
+            "type": "string",
+            "enum": [
+              "hot",
+              "new",
+              "top",
+              "rising",
+              "controversial"
+            ]
+          },
+          "t": {
+            "type": "string",
+            "description": "Time window, for top and controversial.",
+            "enum": [
+              "hour",
+              "day",
+              "week",
+              "month",
+              "year",
+              "all"
+            ]
+          },
+          "after": {
+            "type": "string",
+            "description": "Fullname of the last item on the previous page (the listing's data.after), for the next page."
+          },
+          "before": {
+            "type": "string",
+            "description": "Fullname of the first item on the current page (data.before), for the previous page."
+          },
+          "count": {
+            "type": "integer",
+            "description": "Items already seen in this listing; Reddit uses it to number results.",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Items per page (default 25, max 100).",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "show": {
+            "type": "string",
+            "description": "Set to all to include items you have hidden or that filters would remove.",
+            "enum": [
+              "all"
+            ]
+          },
+          "sr_detail": {
+            "type": "boolean",
+            "description": "Include subreddit details in each item."
+          }
         },
-        "required": ["subreddit", "sort"]
+        "required": [
+          "subreddit",
+          "sort"
+        ]
       },
       "mock_response": {
         "kind": "Listing",
@@ -62,18 +220,77 @@
     },
     {
       "name": "search",
-      "description": "Search Reddit",
+      "description": "Search Reddit posts (or subreddits and users with type). To search inside one subreddit, add subreddit:name to q. Results are a Listing paged with after.",
       "method": "GET",
-      "path": "/search",
+      "path": "/search?raw_json=1",
       "input_schema": {
         "type": "object",
         "properties": {
-          "q": { "type": "string" },
-          "sort": { "type": "string" },
-          "restrict_sr": { "type": "boolean" },
-          "limit": { "type": "number" }
+          "q": {
+            "type": "string",
+            "description": "Search query, up to 512 characters. Supports Reddit search syntax such as subreddit:, author:, title:, site:, self:yes.",
+            "maxLength": 512
+          },
+          "sort": {
+            "type": "string",
+            "enum": [
+              "relevance",
+              "hot",
+              "top",
+              "new",
+              "comments"
+            ]
+          },
+          "t": {
+            "type": "string",
+            "description": "Time window, for top and controversial.",
+            "enum": [
+              "hour",
+              "day",
+              "week",
+              "month",
+              "year",
+              "all"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "description": "Comma-separated result types: link (posts, the default), sr (subreddits), user."
+          },
+          "after": {
+            "type": "string",
+            "description": "Fullname of the last item on the previous page (the listing's data.after), for the next page."
+          },
+          "before": {
+            "type": "string",
+            "description": "Fullname of the first item on the current page (data.before), for the previous page."
+          },
+          "count": {
+            "type": "integer",
+            "description": "Items already seen in this listing; Reddit uses it to number results.",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Items per page (default 25, max 100).",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "show": {
+            "type": "string",
+            "description": "Set to all to include items you have hidden or that filters would remove.",
+            "enum": [
+              "all"
+            ]
+          },
+          "sr_detail": {
+            "type": "boolean",
+            "description": "Include subreddit details in each item."
+          }
         },
-        "required": ["q"]
+        "required": [
+          "q"
+        ]
       },
       "mock_response": {
         "kind": "Listing",
@@ -102,97 +319,73 @@
       }
     },
     {
-      "name": "submit_post",
-      "description": "Submit a post",
-      "method": "POST",
-      "path": "/api/submit",
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "sr": { "type": "string" },
-          "kind": { "type": "string", "enum": ["self", "link", "image"] },
-          "title": { "type": "string" },
-          "text": { "type": "string" },
-          "url": { "type": "string" }
-        },
-        "required": ["sr", "kind", "title"]
-      },
-      "mock_response": {
-        "json": {
-          "errors": [],
-          "data": {
-            "url": "https://www.reddit.com/r/test/comments/xyz789/my_post/",
-            "id": "xyz789",
-            "name": "t3_xyz789"
-          }
-        }
-      }
-    },
-    {
-      "name": "delete_post",
-      "description": "Delete a Reddit post by its fullname (e.g. t3_abc123). Only the post's author can delete it — other users get a 200 with no effect. Note: Reddit's /api/del also handles comments (kind t1_); this tool documents posts (t3_) but accepts any fullname.",
-      "method": "POST",
-      "path": "/api/del",
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "Reddit fullname of the post to delete (t3_xxxxx)"
-          }
-        },
-        "required": ["id"]
-      },
-      "mock_response": {}
-    },
-    {
-      "name": "comment",
-      "description": "Post a comment/reply",
-      "method": "POST",
-      "path": "/api/comment",
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "thing_id": { "type": "string" },
-          "text": { "type": "string" }
-        },
-        "required": ["thing_id", "text"]
-      },
-      "mock_response": {
-        "json": {
-          "errors": [],
-          "data": {
-            "things": [
-              {
-                "kind": "t1",
-                "data": {
-                  "id": "ghi012",
-                  "name": "t1_ghi012",
-                  "body": "(comment body)",
-                  "author": "apteva",
-                  "score": 1,
-                  "created_utc": 1747915260,
-                  "permalink": "/r/test/comments/xyz789/my_post/ghi012/"
-                }
-              }
-            ]
-          }
-        }
-      }
-    },
-    {
       "name": "get_comments",
-      "description": "Get comments for a post",
+      "description": "Get a post and its comment tree. Returns two Listings: the post, then its comments. Deeper replies that were cut off appear as kind more.",
       "method": "GET",
-      "path": "/r/{subreddit}/comments/{article}",
+      "path": "/r/{subreddit}/comments/{article}?raw_json=1",
       "input_schema": {
         "type": "object",
         "properties": {
-          "subreddit": { "type": "string" },
-          "article": { "type": "string" },
-          "sort": { "type": "string" }
+          "subreddit": {
+            "type": "string",
+            "description": "Subreddit name without r/."
+          },
+          "article": {
+            "type": "string",
+            "description": "Post ID36 without the t3_ prefix, e.g. abc123."
+          },
+          "comment": {
+            "type": "string",
+            "description": "ID36 of one comment to focus on (without t1_)."
+          },
+          "context": {
+            "type": "integer",
+            "description": "With comment: how many parent comments to show (0 to 8).",
+            "minimum": 0,
+            "maximum": 8
+          },
+          "depth": {
+            "type": "integer",
+            "description": "Maximum reply depth."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum number of comments."
+          },
+          "sort": {
+            "type": "string",
+            "enum": [
+              "confidence",
+              "top",
+              "new",
+              "controversial",
+              "old",
+              "random",
+              "qa",
+              "live"
+            ]
+          },
+          "showedits": {
+            "type": "boolean"
+          },
+          "showmore": {
+            "type": "boolean",
+            "description": "Include the 'load more comments' stubs."
+          },
+          "threaded": {
+            "type": "boolean"
+          },
+          "truncate": {
+            "type": "integer",
+            "description": "0 to 50.",
+            "minimum": 0,
+            "maximum": 50
+          }
         },
-        "required": ["subreddit", "article"]
+        "required": [
+          "subreddit",
+          "article"
+        ]
       },
       "mock_response": [
         {
@@ -234,13 +427,20 @@
     },
     {
       "name": "get_user_about",
-      "description": "Get a user's profile",
+      "description": "Get a Reddit user's public profile: karma, account age and whether they are verified or a moderator.",
       "method": "GET",
-      "path": "/user/{username}/about",
+      "path": "/user/{username}/about?raw_json=1",
       "input_schema": {
         "type": "object",
-        "properties": { "username": { "type": "string" } },
-        "required": ["username"]
+        "properties": {
+          "username": {
+            "type": "string",
+            "description": "Username without u/."
+          }
+        },
+        "required": [
+          "username"
+        ]
       },
       "mock_response": {
         "kind": "t2",
@@ -256,17 +456,139 @@
       }
     },
     {
-      "name": "vote",
-      "description": "Upvote, downvote, or clear vote",
+      "name": "submit_post",
+      "description": "Submit a text post (kind self) or link post (kind link) to a subreddit as the signed-in account. Check the subreddit's rules first; many require flair or limit new accounts. Errors come back in json.errors with a 200 status.",
       "method": "POST",
-      "path": "/api/vote",
+      "path": "/api/submit?api_type=json&raw_json=1",
       "input_schema": {
         "type": "object",
         "properties": {
-          "id": { "type": "string" },
-          "dir": { "type": "number", "enum": [-1, 0, 1] }
+          "sr": {
+            "type": "string",
+            "description": "Subreddit name without r/."
+          },
+          "kind": {
+            "type": "string",
+            "description": "self for a text post, link for a URL.",
+            "enum": [
+              "self",
+              "link"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "Up to 300 characters.",
+            "maxLength": 300
+          },
+          "text": {
+            "type": "string",
+            "description": "Markdown body, for kind self."
+          },
+          "url": {
+            "type": "string",
+            "description": "Link, for kind link."
+          },
+          "resubmit": {
+            "type": "boolean",
+            "description": "Allow a link that was already posted in this subreddit."
+          },
+          "nsfw": {
+            "type": "boolean"
+          },
+          "spoiler": {
+            "type": "boolean"
+          },
+          "sendreplies": {
+            "type": "boolean",
+            "description": "Send replies to the account's inbox (default true)."
+          },
+          "flair_id": {
+            "type": "string",
+            "description": "Flair template ID, when the subreddit requires flair.",
+            "maxLength": 36
+          },
+          "flair_text": {
+            "type": "string",
+            "maxLength": 64
+          }
         },
-        "required": ["id", "dir"]
+        "required": [
+          "sr",
+          "kind",
+          "title"
+        ]
+      },
+      "mock_response": {
+        "json": {
+          "errors": [],
+          "data": {
+            "url": "https://www.reddit.com/r/test/comments/xyz789/my_post/",
+            "id": "xyz789",
+            "name": "t3_xyz789"
+          }
+        }
+      }
+    },
+    {
+      "name": "comment",
+      "description": "Reply to a post (t3_ fullname) or a comment (t1_ fullname) as the signed-in account. Errors come back in json.errors with a 200 status.",
+      "method": "POST",
+      "path": "/api/comment?api_type=json&raw_json=1",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "thing_id": {
+            "type": "string",
+            "description": "Fullname of the post or comment to reply to, e.g. t3_abc123 or t1_def456."
+          },
+          "text": {
+            "type": "string",
+            "description": "Markdown body."
+          }
+        },
+        "required": [
+          "thing_id",
+          "text"
+        ]
+      },
+      "mock_response": {
+        "json": {
+          "errors": [],
+          "data": {
+            "things": [
+              {
+                "kind": "t1",
+                "data": {
+                  "id": "ghi012",
+                  "name": "t1_ghi012",
+                  "body": "(comment body)",
+                  "author": "apteva",
+                  "score": 1,
+                  "created_utc": 1747915260,
+                  "permalink": "/r/test/comments/xyz789/my_post/ghi012/"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "delete_post",
+      "description": "Delete one of the signed-in account's own posts (t3_ fullname) or comments (t1_ fullname). Deleting someone else's content does nothing and still returns 200.",
+      "method": "POST",
+      "path": "/api/del",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Fullname of the post or comment, e.g. t3_abc123."
+          }
+        },
+        "required": [
+          "id"
+        ]
       },
       "mock_response": {}
     }

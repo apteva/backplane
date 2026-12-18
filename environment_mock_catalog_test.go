@@ -33,7 +33,7 @@ func TestCatalogMockResponses_Parse(t *testing.T) {
 		"twitter-api":   {"post_tweet", "delete_tweet", "like_tweet", "retweet", "send_dm", "get_me"},
 		"linkedin":      {"create_post", "get_profile", "list_posts", "get_company"},
 		"pinterest":     {"create_pin", "create_board", "list_pins", "get_user_account"},
-		"reddit":        {"submit_post", "comment", "vote", "get_subreddit_posts", "get_user_about"},
+		"reddit":        {"submit_post", "comment", "get_me", "get_subreddit_posts", "get_user_about"},
 		"bluesky":       {"create_post", "get_profile", "get_feed", "search_posts"},
 		// Bunny.net CDN + Stream.
 		"bunny-cdn":    {"create_pullzone", "purge_cache", "create_storagezone", "upload_file", "list_pullzones"},
