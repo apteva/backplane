@@ -23,6 +23,17 @@ func gatewayRejectConfigBehaviorKeys(config map[string]any) error {
 	return nil
 }
 
+// gatewayRejectConfigMemoryKeys refuses memory settings inside config: they
+// would be saved on the agent row and never reach Core.
+func gatewayRejectConfigMemoryKeys(config map[string]any) error {
+	for _, key := range []string{"memory", "unconscious"} {
+		if _, exists := config[key]; exists {
+			return fmt.Errorf("config.%s is not accepted: set the top-level memory_level field", key)
+		}
+	}
+	return nil
+}
+
 // gatewayConfigObject parses a config argument already normalized to JSON
 // by optionalConfigArg.
 func gatewayConfigObject(config string) (map[string]any, error) {

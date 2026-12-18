@@ -2003,6 +2003,10 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var memoryBlock *coreMemorySettings
+	if body.Memory != nil && body.MemoryLevel != "" {
+		http.Error(w, "send memory or memory_level, not both", http.StatusBadRequest)
+		return
+	}
 	if body.Memory != nil {
 		block, err := checkAgentMemory(body.Memory)
 		if err != nil {
@@ -2016,6 +2020,10 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		memoryBlock = &coreMemorySettings{Level: body.MemoryLevel}
+	} else {
+		// No level named: the agent gets the default one, on a Core that has
+		// levels. An older Core keeps the behaviour from before them.
+		memoryBlock = s.newAgentMemory(body.Unconscious)
 	}
 	if body.Directive == "" {
 		body.Directive = "Idle. Waiting for configuration via directive."
@@ -2338,12 +2346,17 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "persist initial agent config", http.StatusInternalServerError)
 		return
 	}
-	// Core reads its memory level from config.json at boot, and Start builds
-	// that file from disk, so the level is written there before the first start.
-	if memoryBlock != nil {
+	// Core reads its memory level and the older learner switch from config.json
+	// at boot, and Start builds that file from disk, so both are written there
+	// before the first start.
+	if memoryBlock != nil || body.Unconscious != nil {
 		unlock := s.lockAgentConfig(inst.ID)
 		err := s.writeStoppedConfigAtomic(inst.ID, func(saved map[string]any) error {
-			setMemoryConfig(saved, memoryBlock)
+			if memoryBlock != nil {
+				setMemoryConfig(saved, memoryBlock)
+			} else {
+				setBackgroundMemoryConfig(saved, *body.Unconscious)
+			}
 			return nil
 		})
 		unlock()
@@ -3102,6 +3115,78 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	// Memory settings inside the advanced config object used to be saved on the
+	// agent row only and never reach Core. They are treated as the top-level
+	// settings they name; on a running agent a memory block goes through the
+	// memory-settings route, which knows what Core can apply live.
+	if body.Config != "" {
+		var advanced map[string]any
+		if json.Unmarshal([]byte(body.Config), &advanced) == nil {
+			saved := s.savedAgentConfig(inst)
+			row := map[string]any{}
+			_ = json.Unmarshal([]byte(inst.Config), &row)
+			for _, key := range []string{"memory", "unconscious"} {
+				value, sent := advanced[key]
+				if !sent {
+					continue
+				}
+				// A client that sends the saved config back unchanged changes nothing.
+				after, _ := json.Marshal(value)
+				onDisk, _ := json.Marshal(saved[key])
+				onRow, _ := json.Marshal(row[key])
+				if string(after) == string(onDisk) || string(after) == string(onRow) {
+					continue
+				}
+				if enabled, ok := value.(bool); key == "unconscious" && ok && enabled == memoryLearnerEnabled(saved) {
+					continue
+				}
+				if _, duplicate := rawBody[key]; duplicate {
+					http.Error(w, "specify "+key+" only once", http.StatusBadRequest)
+					return
+				}
+				if key == "memory" && s.agents.IsRunning(inst.ID) {
+					http.Error(w, "config.memory is not applied to a running agent from here: use PUT /agents/:id/memory-settings", http.StatusBadRequest)
+					return
+				}
+				rawBody[key] = value
+			}
+		}
+	}
+	if err := checkCoreConfigSettings(rawBody); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if memorySent, unconsciousSent := rawBody["memory"], rawBody["unconscious"]; s.agents.IsRunning(inst.ID) {
+		_, hasMemory := rawBody["memory"]
+		_, hasUnconscious := rawBody["unconscious"]
+		restartRequired := func(message string) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusConflict)
+			_ = json.NewEncoder(w).Encode(map[string]any{"restart_required": true, "error": message})
+		}
+		if hasMemory && memorySent != nil && !s.agentMemoryLevels(inst, true) {
+			http.Error(w, "this agent's Core does not have memory levels; update it first", http.StatusConflict)
+			return
+		}
+		// Core cannot drop the block while it runs.
+		if hasMemory && memorySent == nil && savedMemory(s.savedAgentConfig(inst)) != nil {
+			restartRequired("restart required to remove the memory level on a running agent; use PUT /agents/:id/memory-settings with restart")
+			return
+		}
+		// Core starts and stops the learner only with the process.
+		if enabled, ok := unconsciousSent.(bool); hasUnconscious && ok && !hasMemory && enabled != memoryLearnerEnabled(s.savedAgentConfig(inst)) {
+			restartRequired("restart required to turn the background learner on or off; use PUT /agents/:id/background-memory")
+			return
+		}
+	} else if reset, ok := rawBody["reset"].(map[string]any); ok {
+		// A stopped agent has no Core to clear these; saying 200 would read as done.
+		for _, key := range []string{"memory", "history"} {
+			if wanted, _ := reset[key].(bool); wanted {
+				http.Error(w, "reset."+key+" needs a running agent; start it first", http.StatusConflict)
+				return
+			}
+		}
+	}
 	// Core starts and stops the learner only with the process, so a memory
 	// change that flips it is not applied to a running agent from here.
 	if value, sent := rawBody["memory"]; sent && value != nil && s.agents.IsRunning(inst.ID) {
@@ -3616,6 +3701,13 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		cfgBytes, _ := json.Marshal(cfg)
 		inst.Config = string(cfgBytes)
 	}
+	// Keep the agent row's copy of the memory block in step with what Core and
+	// the config file are given below.
+	if value, sent := rawBody["memory"]; sent && value != nil {
+		if block, err := checkAgentMemory(value); err == nil {
+			setAgentRowMemory(inst, block)
+		}
+	}
 	// Channels-MCP opt-out persistence: when the client sends an
 	// mcp_servers list, detect whether the channels entry the server
 	// auto-injects at startup (channels / apteva-channels) is present.
@@ -3762,6 +3854,10 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 			if block, err := checkAgentMemory(v); err == nil {
 				setMemoryConfig(cfg, block)
 			}
+		} else if enabled, ok := rawBody["unconscious"].(bool); ok {
+			// The older switch alone: a saved block's learner switch follows
+			// it, or Core would keep following the block.
+			setBackgroundMemoryConfig(cfg, enabled)
 		}
 		// automatic_tool_loading was checked by automaticToolLoadingUpdate
 		// above; Core reads it only as a top-level config key.

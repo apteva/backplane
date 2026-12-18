@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 )
@@ -175,6 +178,22 @@ func setMemoryConfig(cfg map[string]any, block *coreMemorySettings) {
 	setBackgroundMemoryConfig(cfg, learner)
 }
 
+// setAgentRowMemory writes a memory block into the agent row's copy of the
+// config, which preset export and the stopped-agent readers use.
+func setAgentRowMemory(inst *Agent, block *coreMemorySettings) {
+	cfg := map[string]any{}
+	if strings.TrimSpace(inst.Config) != "" {
+		_ = json.Unmarshal([]byte(inst.Config), &cfg)
+	}
+	if cfg == nil {
+		cfg = map[string]any{}
+	}
+	setMemoryConfig(cfg, block)
+	if encoded, err := json.Marshal(cfg); err == nil {
+		inst.Config = string(encoded)
+	}
+}
+
 // memoryStatusFromConfig is the `memory` object of /status for an agent whose
 // Core is not running: what is configured, with nothing counted.
 func memoryStatusFromConfig(cfg map[string]any) map[string]any {
@@ -197,30 +216,128 @@ func memoryStatusFromConfig(cfg map[string]any) map[string]any {
 // memoryLevelCores remembers which Core versions report memory levels. A Core
 // from before levels ignores the memory block without a word, so the only
 // proof is a /status that carries a `memory` object.
+//
+// What was seen is saved, so a server restart does not forget it: without
+// that, level support reads as false until some agent has been observed
+// running, and clients fall back to the older switch in the meantime.
 type memoryLevelCores struct {
 	mu       sync.RWMutex
 	versions map[string]bool
+	// identity tells development builds apart: they all report the version
+	// "dev", so a swapped binary must not inherit the old one's answer.
+	identity func() string
+	save     func(encoded string)
+}
+
+const memoryLevelCoresSetting = "memory_level_cores"
+
+// memoryLevelCoresKept bounds the saved list; old versions fall off.
+const memoryLevelCoresKept = 32
+
+func (m *memoryLevelCores) key(version string) string {
+	version = strings.TrimSpace(version)
+	if version == "dev" && m.identity != nil {
+		if id := m.identity(); id != "" {
+			return version + "@" + id
+		}
+	}
+	return version
+}
+
+// restore loads what an earlier server process saw and wires the saving.
+func (m *memoryLevelCores) restore(encoded string, identity func() string, save func(encoded string)) {
+	var keys []string
+	_ = json.Unmarshal([]byte(encoded), &keys)
+	m.mu.Lock()
+	if m.versions == nil {
+		m.versions = map[string]bool{}
+	}
+	for _, key := range keys {
+		if key = strings.TrimSpace(key); key != "" {
+			m.versions[key] = true
+		}
+	}
+	m.identity = identity
+	m.save = save
+	m.mu.Unlock()
 }
 
 func (m *memoryLevelCores) observe(version string, supported bool) {
 	if !supported {
 		return
 	}
+	key := m.key(version)
 	m.mu.Lock()
 	if m.versions == nil {
 		m.versions = map[string]bool{}
 	}
-	m.versions[strings.TrimSpace(version)] = true
+	if m.versions[key] {
+		m.mu.Unlock()
+		return
+	}
+	m.versions[key] = true
+	keys := make([]string, 0, len(m.versions))
+	for known := range m.versions {
+		keys = append(keys, known)
+	}
+	save := m.save
 	m.mu.Unlock()
+	if save == nil {
+		return
+	}
+	sort.Strings(keys)
+	if len(keys) > memoryLevelCoresKept {
+		// Keep the newest key whatever its sort position.
+		kept := keys[len(keys)-memoryLevelCoresKept:]
+		found := false
+		for _, known := range kept {
+			found = found || known == key
+		}
+		if !found {
+			kept[0] = key
+		}
+		keys = kept
+	}
+	if encoded, err := json.Marshal(keys); err == nil {
+		save(string(encoded))
+	}
 }
 
 // supports reports whether a Core of this version is known to have levels.
-// Development builds all report the version "dev", which is recorded like any
-// other.
 func (m *memoryLevelCores) supports(version string) bool {
+	key := m.key(version)
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return m.versions[strings.TrimSpace(version)]
+	return m.versions[key]
+}
+
+// coreBinaryIdentity names the Core binary this server starts agents on by
+// its path, size and modification time.
+func coreBinaryIdentity(coreCmd string) string {
+	path := coreCmd
+	if resolved, err := exec.LookPath(path); err == nil {
+		path = resolved
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%s:%d:%d", path, info.Size(), info.ModTime().UnixNano())
+}
+
+// newAgentMemory is the block a new agent gets when the request names none:
+// the default level, with the learner following the older switch when the
+// caller set it. nil when this server's Core has no levels.
+func (s *Server) newAgentMemory(unconscious *bool) *coreMemorySettings {
+	if !s.agents.memoryLevelCores.supports(CoreVersion) {
+		return nil
+	}
+	block := &coreMemorySettings{Level: defaultMemoryLevel}
+	if unconscious != nil && *unconscious {
+		on := true
+		block.Write = &coreMemoryWrite{Learner: &on}
+	}
+	return block
 }
 
 // agentMemoryLevels reports whether this agent's Core has memory levels: the
@@ -377,7 +494,9 @@ func (s *Server) handleAgentMemorySettings(w http.ResponseWriter, r *http.Reques
 	// going back to no block is done on the saved config.
 	if running && !learnerChanged && block != nil {
 		port := s.agents.GetPort(inst.ID)
-		payload, _ := json.Marshal(map[string]any{"memory": block})
+		// Send the block as it is saved, with the learner switch pinned, so
+		// Core, the config file and the agent row all hold the same block.
+		payload, _ := json.Marshal(map[string]any{"memory": next["memory"]})
 		resp, err := s.coreDoWithBootWaitContext(r.Context(), inst.ID, http.MethodPut,
 			fmt.Sprintf("http://127.0.0.1:%d/config", port), payload, s.agents.GetCoreAPIKey(inst.ID),
 			http.Header{"Content-Type": []string{"application/json"}})
@@ -390,6 +509,10 @@ func (s *Server) handleAgentMemorySettings(w http.ResponseWriter, r *http.Reques
 			detail, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
 			http.Error(w, "core refused the memory settings: "+strings.TrimSpace(string(detail)), http.StatusBadGateway)
 			return
+		}
+		setAgentRowMemory(inst, block)
+		if err := s.store.UpdateAgent(inst); err != nil {
+			log.Printf("[MEMORY] agent=%d saved on Core but not on the agent row: %v", inst.ID, err)
 		}
 		writeJSON(w, state(next, map[string]any{"restarted": false, "restart_required": false}))
 		return

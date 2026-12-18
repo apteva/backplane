@@ -686,6 +686,13 @@ func main() {
 		}
 	}
 	s.agents.internalMCPSecret = s.instanceSecret
+	s.agents.memoryLevelCores.restore(s.store.GetSetting(memoryLevelCoresSetting),
+		func() string { return coreBinaryIdentity(coreCmd) },
+		func(encoded string) {
+			if err := s.store.SetSetting(memoryLevelCoresSetting, encoded); err != nil {
+				log.Printf("[MEMORY] save Core level support: %v", err)
+			}
+		})
 	s.agents.LoadProcessResources = s.store.agentResourcePolicy
 	s.agents.AuthorizeMCPConfig = s.authorizeAgentMCPConfig
 	s.mcpManager.guardRemote = s.remoteMCPHostIsUserSupplied
