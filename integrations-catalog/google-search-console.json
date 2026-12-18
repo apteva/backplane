@@ -31,134 +31,366 @@
   "tools": [
     {
       "name": "list_sites",
-      "description": "List sites verified for the authenticated user",
+      "description": "List the Search Console properties the signed-in user can see, with their permission level (siteOwner, siteFullUser, siteRestrictedUser, siteUnverifiedUser). Includes Domain properties (sc-domain:) and creator-profile properties for platforms such as YouTube, Instagram, TikTok and X.",
       "method": "GET",
       "path": "/webmasters/v3/sites",
-      "input_schema": { "type": "object", "properties": {} }
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
     },
     {
       "name": "get_site",
-      "description": "Get a verified site",
+      "description": "Get one property and the signed-in user's permission level on it.",
       "method": "GET",
       "path": "/webmasters/v3/sites/{siteUrl}",
       "input_schema": {
         "type": "object",
-        "properties": { "siteUrl": { "type": "string", "description": "URL-encoded property, e.g. sc-domain%3Aexample.com" } },
-        "required": ["siteUrl"]
+        "properties": {
+          "siteUrl": {
+            "type": "string",
+            "description": "The property exactly as Search Console shows it, not URL-encoded: a URL-prefix property such as https://www.example.com/ (with the trailing slash) or a Domain property such as sc-domain:example.com."
+          }
+        },
+        "required": [
+          "siteUrl"
+        ]
+      }
+    },
+    {
+      "name": "add_site",
+      "description": "Add a property to the signed-in user's Search Console account. This does not verify ownership: the site stays unverified (siteUnverifiedUser) until ownership is proven in Search Console or with Google's Site Verification API. Creator-profile properties cannot be added through the API. Returns an empty response on success.",
+      "method": "PUT",
+      "path": "/webmasters/v3/sites/{siteUrl}",
+      "body_none": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "siteUrl": {
+            "type": "string",
+            "description": "The property exactly as Search Console shows it, not URL-encoded: a URL-prefix property such as https://www.example.com/ (with the trailing slash) or a Domain property such as sc-domain:example.com."
+          }
+        },
+        "required": [
+          "siteUrl"
+        ]
+      }
+    },
+    {
+      "name": "delete_site",
+      "description": "Remove a property from the signed-in user's Search Console account. This removes it only for this user; other users and the site's data in Google Search are not affected. Creator-profile properties cannot be removed through the API. Returns an empty response on success.",
+      "method": "DELETE",
+      "path": "/webmasters/v3/sites/{siteUrl}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "siteUrl": {
+            "type": "string",
+            "description": "The property exactly as Search Console shows it, not URL-encoded: a URL-prefix property such as https://www.example.com/ (with the trailing slash) or a Domain property such as sc-domain:example.com."
+          }
+        },
+        "required": [
+          "siteUrl"
+        ]
       }
     },
     {
       "name": "query_search_analytics",
-      "description": "Query clicks, impressions, CTR, and average position for a verified property. This reports searches that reached sites you own; it is not public keyword market volume. Group with dimensions such as query, page, country, device, date, hour, or searchAppearance. Page through rows with rowLimit and startRow; Google returns top rows rather than guaranteeing every row.",
+      "description": "Query clicks, impressions, CTR (0 to 1) and average position for a property. This reports searches that reached sites you own; it is not public keyword volume. Dates are Pacific time and data usually lags 2 to 3 days. Rows are sorted by clicks (or by date when grouped by date). Google returns top rows, not every row (about 50,000 rows per day per search type at most); page with rowLimit and startRow until a response has no rows. Grouping or filtering by page or query hides some anonymised data, so totals are most accurate without them. position is not returned for discover, googleNews or the generativeAi scope.",
       "method": "POST",
       "path": "/webmasters/v3/sites/{siteUrl}/searchAnalytics/query",
       "input_schema": {
         "type": "object",
         "properties": {
-          "siteUrl": { "type": "string" },
-          "startDate": { "type": "string", "description": "YYYY-MM-DD" },
-          "endDate": { "type": "string", "description": "YYYY-MM-DD" },
-          "dimensions": { "type": "array", "description": "Dimensions such as query, page, country, device, date, hour, or searchAppearance.", "items": { "type": "string", "enum": ["query", "page", "country", "device", "date", "hour", "searchAppearance"] } },
-          "type": { "type": "string", "description": "web|image|video|news|discover|googleNews" },
-          "aggregationType": { "type": "string", "enum": ["auto", "byPage", "byProperty", "byNewsShowcasePanel"] },
-          "dataState": { "type": "string", "enum": ["final", "all", "hourly_all"], "description": "Use all for fresh partial data or hourly_all with the hour dimension; default is finalized data." },
-          "rowLimit": { "type": "integer", "minimum": 1, "maximum": 25000, "default": 1000 },
-          "startRow": { "type": "integer", "minimum": 0, "default": 0 },
+          "siteUrl": {
+            "type": "string",
+            "description": "The property exactly as Search Console shows it, not URL-encoded: a URL-prefix property such as https://www.example.com/ (with the trailing slash) or a Domain property such as sc-domain:example.com."
+          },
+          "startDate": {
+            "type": "string",
+            "description": "First day, YYYY-MM-DD, Pacific time, inclusive."
+          },
+          "endDate": {
+            "type": "string",
+            "description": "Last day, YYYY-MM-DD, Pacific time, inclusive."
+          },
+          "dimensions": {
+            "type": "array",
+            "description": "Group rows by these dimensions, in this order (each row's keys follow it). hour needs dataState hourly_all and covers at most the last 10 days. brandedClassification splits branded and non-branded queries (data from 2026-02-21).",
+            "items": {
+              "type": "string",
+              "enum": [
+                "query",
+                "page",
+                "country",
+                "device",
+                "searchAppearance",
+                "brandedClassification",
+                "date",
+                "hour"
+              ]
+            }
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "web",
+              "image",
+              "video",
+              "news",
+              "discover",
+              "googleNews",
+              "webMultimodal"
+            ],
+            "description": "Search type. Default web."
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "overall",
+              "generativeAi"
+            ],
+            "description": "overall (default) or generativeAi for appearances in Google's AI features (with type web, webMultimodal or discover; data from 2026-05-18)."
+          },
+          "aggregationType": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "byPage",
+              "byProperty",
+              "byNewsShowcasePanel"
+            ],
+            "description": "How results are counted. byProperty is not allowed when grouping or filtering by page, or for discover and googleNews. byNewsShowcasePanel needs a searchAppearance NEWS_SHOWCASE filter with type discover or googleNews. Default auto."
+          },
+          "dataState": {
+            "type": "string",
+            "enum": [
+              "final",
+              "all",
+              "hourly_all"
+            ],
+            "description": "final (default) returns finalised data only; all adds fresh partial data; hourly_all gives partial hourly data and is required with the hour dimension. With all or hourly_all, the response metadata names the first incomplete date or hour."
+          },
+          "rowLimit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 25000,
+            "description": "Rows to return, 1 to 25,000. Default 1,000."
+          },
+          "startRow": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Zero-based row to start from, for paging. Default 0."
+          },
           "dimensionFilterGroups": {
             "type": "array",
+            "description": "Filters. A row must match every group, and every filter in a group.",
             "items": {
               "type": "object",
               "properties": {
-                "groupType": { "type": "string", "enum": ["and"] },
+                "groupType": {
+                  "type": "string",
+                  "enum": [
+                    "and"
+                  ],
+                  "description": "Only and is supported."
+                },
                 "filters": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "properties": {
-                      "dimension": { "type": "string", "enum": ["query", "page", "country", "device", "searchAppearance"] },
-                      "operator": { "type": "string", "enum": ["equals", "notEquals", "contains", "notContains", "includingRegex", "excludingRegex"] },
-                      "expression": { "type": "string" }
+                      "dimension": {
+                        "type": "string",
+                        "enum": [
+                          "query",
+                          "page",
+                          "country",
+                          "device",
+                          "searchAppearance",
+                          "brandedClassification"
+                        ]
+                      },
+                      "operator": {
+                        "type": "string",
+                        "enum": [
+                          "equals",
+                          "notEquals",
+                          "contains",
+                          "notContains",
+                          "includingRegex",
+                          "excludingRegex"
+                        ],
+                        "description": "Default equals. equals and notEquals are case-sensitive for page and query; contains and notContains are not. Regex operators use RE2 syntax. brandedClassification supports equals only and cannot be combined with a query filter."
+                      },
+                      "expression": {
+                        "type": "string",
+                        "maxLength": 4096,
+                        "description": "Value to match. country: ISO 3166-1 alpha-3 code such as FRA. device: DESKTOP, MOBILE or TABLET. brandedClassification: BRANDED or NON_BRANDED. searchAppearance: a feature name returned when grouping by searchAppearance."
+                      }
                     },
-                    "required": ["dimension", "operator", "expression"]
+                    "required": [
+                      "dimension",
+                      "expression"
+                    ]
+                  }
+                },
+                "filterLists": {
+                  "type": "array",
+                  "description": "Match any of several values for country or device. The same dimension cannot also appear in filters.",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "dimension": {
+                        "type": "string",
+                        "enum": [
+                          "country",
+                          "device"
+                        ]
+                      },
+                      "expressions": {
+                        "type": "array",
+                        "maxItems": 1000,
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Values; a row matches if it equals any of them."
+                      }
+                    },
+                    "required": [
+                      "dimension",
+                      "expressions"
+                    ]
                   }
                 }
-              },
-              "required": ["filters"]
+              }
             }
           }
         },
-        "required": ["siteUrl", "startDate", "endDate"]
+        "required": [
+          "siteUrl",
+          "startDate",
+          "endDate"
+        ]
       }
     },
     {
       "name": "list_sitemaps",
-      "description": "List sitemaps submitted for a site",
+      "description": "List the sitemaps submitted for a property, with their status, last download, errors, warnings and submitted URL counts by content type. Pass sitemapIndex to list the sitemaps inside one sitemap index file.",
       "method": "GET",
       "path": "/webmasters/v3/sites/{siteUrl}/sitemaps",
       "input_schema": {
         "type": "object",
         "properties": {
-          "siteUrl": { "type": "string" },
-          "sitemapIndex": { "type": "string" }
+          "siteUrl": {
+            "type": "string",
+            "description": "The property exactly as Search Console shows it, not URL-encoded: a URL-prefix property such as https://www.example.com/ (with the trailing slash) or a Domain property such as sc-domain:example.com."
+          },
+          "sitemapIndex": {
+            "type": "string",
+            "description": "Optional full URL of a sitemap index file."
+          }
         },
-        "required": ["siteUrl"]
+        "required": [
+          "siteUrl"
+        ]
       }
     },
     {
       "name": "get_sitemap",
-      "description": "Get a sitemap submission",
+      "description": "Get one submitted sitemap: whether it is pending or an index, when it was submitted and last downloaded, errors, warnings and submitted URL counts by content type.",
       "method": "GET",
       "path": "/webmasters/v3/sites/{siteUrl}/sitemaps/{feedpath}",
       "input_schema": {
         "type": "object",
         "properties": {
-          "siteUrl": { "type": "string" },
-          "feedpath": { "type": "string", "description": "URL-encoded sitemap URL" }
+          "siteUrl": {
+            "type": "string",
+            "description": "The property exactly as Search Console shows it, not URL-encoded: a URL-prefix property such as https://www.example.com/ (with the trailing slash) or a Domain property such as sc-domain:example.com."
+          },
+          "feedpath": {
+            "type": "string",
+            "description": "The full sitemap URL, not URL-encoded, e.g. https://www.example.com/sitemap.xml."
+          }
         },
-        "required": ["siteUrl", "feedpath"]
+        "required": [
+          "siteUrl",
+          "feedpath"
+        ]
       }
     },
     {
       "name": "submit_sitemap",
-      "description": "Submit (or resubmit) a sitemap",
+      "description": "Submit or resubmit a sitemap for a property. Needs owner or full permission. Returns an empty response on success.",
       "method": "PUT",
       "path": "/webmasters/v3/sites/{siteUrl}/sitemaps/{feedpath}",
+      "body_none": true,
       "input_schema": {
         "type": "object",
         "properties": {
-          "siteUrl": { "type": "string" },
-          "feedpath": { "type": "string" }
+          "siteUrl": {
+            "type": "string",
+            "description": "The property exactly as Search Console shows it, not URL-encoded: a URL-prefix property such as https://www.example.com/ (with the trailing slash) or a Domain property such as sc-domain:example.com."
+          },
+          "feedpath": {
+            "type": "string",
+            "description": "The full sitemap URL, not URL-encoded, e.g. https://www.example.com/sitemap.xml."
+          }
         },
-        "required": ["siteUrl", "feedpath"]
+        "required": [
+          "siteUrl",
+          "feedpath"
+        ]
       }
     },
     {
       "name": "delete_sitemap",
-      "description": "Delete a sitemap submission",
+      "description": "Remove a sitemap from the property's sitemap report. The file itself and pages Google already knows about are not affected. Returns an empty response on success.",
       "method": "DELETE",
       "path": "/webmasters/v3/sites/{siteUrl}/sitemaps/{feedpath}",
       "input_schema": {
         "type": "object",
         "properties": {
-          "siteUrl": { "type": "string" },
-          "feedpath": { "type": "string" }
+          "siteUrl": {
+            "type": "string",
+            "description": "The property exactly as Search Console shows it, not URL-encoded: a URL-prefix property such as https://www.example.com/ (with the trailing slash) or a Domain property such as sc-domain:example.com."
+          },
+          "feedpath": {
+            "type": "string",
+            "description": "The full sitemap URL, not URL-encoded, e.g. https://www.example.com/sitemap.xml."
+          }
         },
-        "required": ["siteUrl", "feedpath"]
+        "required": [
+          "siteUrl",
+          "feedpath"
+        ]
       }
     },
     {
       "name": "inspect_url",
-      "description": "URL Inspection — Google index status, last crawl, mobile usability, AMP, rich results",
+      "description": "Inspect how Google sees one URL from its index (not a live test): verdict, coverage state, indexing allowed or blocked, robots.txt state, page fetch result, last crawl time and crawler (mobile or desktop), user and Google canonical, referring URLs and sitemaps, plus AMP and rich-result findings and a link to the report in Search Console. Subject to Google's daily URL Inspection quota per property.",
       "method": "POST",
       "path": "/v1/urlInspection/index:inspect",
       "input_schema": {
         "type": "object",
         "properties": {
-          "inspectionUrl": { "type": "string" },
-          "siteUrl": { "type": "string" },
-          "languageCode": { "type": "string" }
+          "inspectionUrl": {
+            "type": "string",
+            "description": "Full URL to inspect. It must belong to siteUrl."
+          },
+          "siteUrl": {
+            "type": "string",
+            "description": "The property exactly as Search Console shows it, not URL-encoded: a URL-prefix property such as https://www.example.com/ (with the trailing slash) or a Domain property such as sc-domain:example.com."
+          },
+          "languageCode": {
+            "type": "string",
+            "description": "BCP-47 language for the issue messages, e.g. fr-FR. Default en-US."
+          }
         },
-        "required": ["inspectionUrl", "siteUrl"]
+        "required": [
+          "inspectionUrl",
+          "siteUrl"
+        ]
       }
     }
   ]
