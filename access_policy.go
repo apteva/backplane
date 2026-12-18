@@ -581,7 +581,7 @@ func (s *Server) materializeProvisioningPreset(userID int64, projectID string, p
 	for _, agent := range preview.Agents {
 		payload := map[string]any{
 			"name": agent.Name, "directive": agent.Directive, "mode": agent.Mode,
-			"project_id": projectID, "start": false, "unconscious": agent.Unconscious,
+			"project_id": projectID, "start": false, "unconscious": agent.Unconscious, "memory_level": agent.MemoryLevel,
 			"bound_app_install_ids": agent.AppInstallIDs,
 		}
 		raw, _ := json.Marshal(payload)
